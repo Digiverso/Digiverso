@@ -41,6 +41,8 @@ class NotificationType(StrEnum):
     REPORTE_RECIBIDO = "reporte_recibido"
     REPORTE_RESUELTO = "reporte_resuelto"
     SANCION_APLICADA = "sancion_aplicada"
+    # HU-16: las ventas registradas también se notifican al vendedor.
+    VENTA_REGISTRADA = "venta_registrada"
 
 
 CANALES_PERMITIDOS: tuple[NotificationChannel, ...] = tuple(NotificationChannel)
@@ -80,6 +82,7 @@ MENSAJES_BASE: dict[NotificationType, str] = {
     NotificationType.REPORTE_RECIBIDO: "Recibimos tu reporte y lo enviamos a revisión.",
     NotificationType.REPORTE_RESUELTO: "Tu reporte fue resuelto.",
     NotificationType.SANCION_APLICADA: "Se aplicó una sanción a tu cuenta o contenido.",
+    NotificationType.VENTA_REGISTRADA: "Registraste una nueva venta.",
 }
 
 
@@ -152,7 +155,7 @@ class NotificationTemplate:
         seguro = {
             clave: str(valor)
             for clave, valor in (contexto or {}).items()
-            if clave in {"nombre", "detalle"}
+            if clave in {"nombre", "detalle", "producto", "monto_neto", "fecha"}
         }
         mensaje = base.format(**seguro) if seguro else base
         # HU-11/HU-12: las decisiones incluyen la decisión, el motivo CAT-14
@@ -160,6 +163,14 @@ class NotificationTemplate:
         detalle = seguro.get("detalle", "").strip()
         if detalle:
             mensaje = f"{mensaje} {detalle}"
+        if self.tipo is NotificationType.VENTA_REGISTRADA:
+            producto = seguro.get("producto", "Producto")
+            monto_neto = seguro.get("monto_neto", "0")
+            fecha = seguro.get("fecha", "")
+            mensaje = (
+                f"Registraste una venta de {producto}. "
+                f"Monto neto: {monto_neto} COP. Fecha: {fecha}."
+            )
         if self.canal is NotificationChannel.EMAIL:
             nombre = seguro.get("nombre", "")
             prefijo = f"Hola {nombre}: " if nombre else ""
