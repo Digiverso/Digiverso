@@ -30,6 +30,9 @@ class NotificationType(StrEnum):
     CUENTA_VERIFICADA = "cuenta_verificada"
     PERFIL_ACTUALIZADO = "perfil_actualizado"
     PRODUCTO_PUBLICADO = "producto_publicado"
+    PRODUCTO_RECHAZADO = "producto_rechazado"
+    REPORTE_GESTIONADO = "reporte_gestionado"
+    SANCION_APLICADA = "sancion_aplicada"
     NUEVO_SEGUIDOR = "nuevo_seguidor"
     NUEVA_RESENA = "nueva_resena"
     PASSWORD_RESET = "password_reset"
@@ -48,6 +51,7 @@ TIPOS_CRITICOS: frozenset[NotificationType] = frozenset(
         NotificationType.CUENTA_BLOQUEADA,
         NotificationType.ROL_ASIGNADO,
         NotificationType.LOGIN_SOSPECHOSO,
+        NotificationType.SANCION_APLICADA,
     }
 )
 CANALES_CRITICOS: tuple[NotificationChannel, ...] = (
@@ -64,7 +68,10 @@ TIPOS_DEFAULT: tuple[NotificationType, ...] = TIPOS_PERMITIDOS
 MENSAJES_BASE: dict[NotificationType, str] = {
     NotificationType.CUENTA_VERIFICADA: "Tu cuenta fue verificada.",
     NotificationType.PERFIL_ACTUALIZADO: "Tu perfil fue actualizado.",
-    NotificationType.PRODUCTO_PUBLICADO: "Tu producto fue publicado.",
+    NotificationType.PRODUCTO_PUBLICADO: "Tu producto fue publicado. {detalle}",
+    NotificationType.PRODUCTO_RECHAZADO: "Tu producto fue rechazado. {detalle}",
+    NotificationType.REPORTE_GESTIONADO: "Tu reporte fue gestionado. {detalle}",
+    NotificationType.SANCION_APLICADA: "Se aplicó una sanción. {detalle}",
     NotificationType.NUEVO_SEGUIDOR: "Tienes un nuevo seguidor.",
     NotificationType.NUEVA_RESENA: "Recibiste una nueva reseña.",
     NotificationType.PASSWORD_RESET: "Tu contraseña fue restablecida.",

@@ -48,11 +48,15 @@ Respuesta `201`:
     "tipo": "imagen",
     "url": "https://cdn.digiverso.com/products/prod_100/med_001.png",
     "orden": 1,
-    "estado": "activo"
+    "estado": "activo",
+    "totalMedios": 1
   },
   "success": true
 }
 ```
+
+La carga devuelve el medio asociado y `totalMedios`, el número de medios activos
+del producto después de la operación.
 
 Cuando Pillow está disponible, la imagen se optimiza y se guarda como `.webp`;
 si no lo está (o la imagen no es decodificable), se conserva el archivo ya

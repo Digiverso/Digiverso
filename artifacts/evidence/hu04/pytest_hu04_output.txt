@@ -1,0 +1,27 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- D:\github\Digiverso\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\github\Digiverso
+plugins: anyio-4.16.0, playwright-0.10.0
+collecting ... collected 12 items
+
+tests/test_roles_permissions_api.py::test_asignacion_valida_actualiza_rol_y_audita PASSED [  8%]
+tests/test_roles_permissions_api.py::test_rol_no_permitido_devuelve_400_y_no_cambia PASSED [ 16%]
+tests/test_roles_permissions_api.py::test_consumidor_con_cabeceras_no_puede_asignar_roles PASSED [ 25%]
+tests/test_roles_permissions_api.py::test_sesion_de_consumidor_no_puede_elevarse_con_cabeceras PASSED [ 33%]
+tests/test_roles_permissions_api.py::test_token_invalido_no_cae_en_administrador_por_defecto PASSED [ 41%]
+tests/test_roles_permissions_api.py::test_ultimo_administrador_no_puede_ser_degradado PASSED [ 50%]
+tests/test_roles_permissions_api.py::test_asignacion_idempotente_no_duplica_cambio PASSED [ 58%]
+tests/test_roles_permissions_api.py::test_consultar_permisos_de_productor PASSED [ 66%]
+tests/test_roles_permissions_api.py::test_consultar_permisos_sin_token_devuelve_401 PASSED [ 75%]
+tests/test_roles_permissions_api.py::test_scopes_del_token_reflejan_el_rol_vigente PASSED [ 83%]
+tests/test_roles_permissions_api.py::test_validador_interno_permite_a_administrador PASSED [ 91%]
+tests/test_roles_permissions_api.py::test_validador_interno_deniega_y_audita_a_consumidor PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\github\Digiverso\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 12 passed, 1 warning in 4.69s ========================

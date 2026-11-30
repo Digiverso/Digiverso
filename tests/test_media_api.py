@@ -67,6 +67,7 @@ def test_cargar_imagen_valida_devuelve_201_con_medio_asociado(
     assert data["url"] == f"https://cdn.test/products/{product_id}/med_001.png"
     assert data["orden"] == 1
     assert data["estado"] == "activo"
+    assert data["totalMedios"] == 1
 
     producto = _body(client.get(f"{PRODUCTS_URL}/{product_id}"))["data"]
     assert producto["medios"] == [

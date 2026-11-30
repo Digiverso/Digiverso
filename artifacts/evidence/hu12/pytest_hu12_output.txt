@@ -1,0 +1,26 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- D:\github\Digiverso\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\github\Digiverso
+plugins: anyio-4.16.0, playwright-0.10.0
+collecting ... collected 11 items
+
+tests/test_reporting_api.py::test_reporte_valido_queda_abierto_y_no_revela_reportante PASSED [  9%]
+tests/test_reporting_api.py::test_motivo_invalido_devuelve_400 PASSED    [ 18%]
+tests/test_reporting_api.py::test_evidencia_obligatoria_devuelve_400 PASSED [ 27%]
+tests/test_reporting_api.py::test_reporte_duplicado_devuelve_409 PASSED  [ 36%]
+tests/test_reporting_api.py::test_consulta_de_reportes_requiere_administrador PASSED [ 45%]
+tests/test_reporting_api.py::test_cola_administrativa_ordena_por_antiguedad_y_expone_evidencia PASSED [ 54%]
+tests/test_reporting_api.py::test_desestimar_reporte_notifica_al_reportante PASSED [ 63%]
+tests/test_reporting_api.py::test_sancion_temporal_archiva_contenido_y_notifica_a_las_partes PASSED [ 72%]
+tests/test_reporting_api.py::test_sancion_con_tipo_invalido_devuelve_400_cat_15 PASSED [ 81%]
+tests/test_reporting_api.py::test_suspension_temporal_sin_duracion_devuelve_400_cat_16 PASSED [ 90%]
+tests/test_reporting_api.py::test_reporte_resuelto_no_se_puede_resolver_de_nuevo PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\github\Digiverso\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 11 passed, 1 warning in 11.17s ========================

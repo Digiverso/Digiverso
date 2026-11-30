@@ -1,0 +1,146 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-12 Evidencia visual</title><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; background: #f4f7fb; color: #152238;
+           font-family: Segoe UI, Arial, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 30px; color: #0b3d67; }
+    .meta { color: #52657a; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 10px;
+            padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e9f0; text-align: left; }
+    th { background: #eef3f8; color: #274b6d; }
+    .ok { color: #137333; font-weight: 700; }
+    .bad { color: #b3261e; font-weight: 700; }
+    pre { background: #111827; color: #d7e3f4; padding: 14px; border-radius: 8px;
+          overflow: auto; font-size: 12px; line-height: 1.35; max-height: 520px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px;
+             font-weight: 700; font-size: 12px; }
+    .badge-ok { background: #dff2e4; color: #137333; }
+    .badge-bad { background: #fde7e5; color: #b3261e; }
+    img { width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .case-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .status { font-size: 13px; color: #52657a; margin-bottom: 10px; }
+    .note { background: #fff7dd; border-left: 4px solid #e0a800; padding: 10px 14px;
+            border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+    </style></head><body>
+    <h1>HU-12 · Evidencia visual de testing</h1>
+    <div class="meta">Swagger UI sobre instancia temporal · 2026-11-30 16:02:24</div>
+    <div class="note">Los productos publicados, cuentas verificadas y reportes base se prepararon
+    con llamadas HTTP directas; las operaciones FUN-35/36/37 se ejecutan en Swagger UI.
+    Las bandejas de las partes se abren con contextos que envían el token Bearer correspondiente.
+    El archivo del producto, la auditoría y las notificaciones se validan también en pytest.</div>
+    <div class="grid">
+    <div class="card">
+      <div class="case-title">Ejecución de pruebas automatizadas · pytest</div>
+      <div class="status">Comando: tests/test_reporting_api.py · resultados nominales de HU-12</div>
+      <img src="00_pytest_report.png">
+    </div>
+    
+        <div class="card">
+          <div class="case-title">Precondición · Categoría activa (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="01_categoria.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">FUN-35 · Reportar contenido (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="02_reporte_valido.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Motivo CAT-14 inválido (400)</div>
+          <div class="status">Esperado: <b>400</b> ·
+          Obtenido: <b class="ok">400</b></div>
+          <img src="03_motivo_invalido.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Evidencia obligatoria (400)</div>
+          <div class="status">Esperado: <b>400</b> ·
+          Obtenido: <b class="ok">400</b></div>
+          <img src="04_evidencia_obligatoria.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso · Reporte duplicado (409)</div>
+          <div class="status">Esperado: <b>409</b> ·
+          Obtenido: <b class="ok">409</b></div>
+          <img src="05_reporte_duplicado.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso · Acceso no administrador (403)</div>
+          <div class="status">Esperado: <b>403</b> ·
+          Obtenido: <b class="ok">403</b></div>
+          <img src="06_reportes_no_admin.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">FUN-36 · Cola administrativa (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="07_cola_reportes.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">FUN-36 · Desestimar reporte (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="08_desestimacion.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">FUN-37 · Suspensión temporal y archivo (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="09_sancion.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Producto sancionado archivado (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="10_producto_archivado.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Contenido sancionado fuera de vitrina (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="11_busqueda_sancionado.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso · Notificación al usuario afectado (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="12_bandeja_afectado.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso · Notificación al reportante (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="13_bandeja_reportante.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso · Notificación de desestimación (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="14_bandeja_desestimacion.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Cola tras las decisiones (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="15_cola_final.png">
+        </div>
+        </div>
+    </body></html>

@@ -25,14 +25,19 @@ from app.repository.auth_repository import auth_repository
 from app.repository.categories import SQLiteCategoryRepository
 from app.repository.database import Database
 from app.repository.email_repository import EmailDelivery
+from app.repository.notifications import notification_repository
 from app.repository.photo_storage import build_photo_storage
 from app.repository.products import SQLiteProductRepository
+from app.repository.reports import SQLiteReportRepository
 from app.services.auth_parameters import AuthParametersService
 from app.services.auth_service import AuthService
 from app.services.categories import CategoryService
 from app.services.media import MediaService
+from app.services.notifications import NotificationService
 from app.services.products import ProductService
+from app.services.publication_control import PublicationControlService
 from app.services.profile_service import ProfileService
+from app.services.reporting import ModerationService
 
 CATEGORIES_URL = "/api/v1/catalog/categories"
 PRODUCTS_URL = "/api/v1/catalog/products"
@@ -277,15 +282,59 @@ def media_service(
 
 # ------------------------------------------------------------- compartido
 @pytest.fixture()
+def publication_control_service(
+    category_settings: Settings, service: AuthService
+) -> PublicationControlService:
+    database = Database(category_settings.database_path)
+    notifier = NotificationService(
+        repo=notification_repository,
+        settings=category_settings,
+        clock=service.clock,
+    )
+    return PublicationControlService(
+        repository=SQLiteProductRepository(database),
+        audit_repository=SQLiteAuditRepository(database),
+        notifier=notifier,
+        clock=service.clock,
+        author_name_provider=lambda user_id: (
+            account.nombre
+            if (account := auth_repository.obtener_cuenta_por_id(user_id))
+            else None
+        ),
+    )
+
+
+@pytest.fixture()
+def moderation_service(
+    category_settings: Settings,
+    service: AuthService,
+    publication_control_service: PublicationControlService,
+) -> ModerationService:
+    database = Database(category_settings.database_path)
+    return ModerationService(
+        repository=SQLiteReportRepository(database),
+        product_repository=SQLiteProductRepository(database),
+        audit_repository=SQLiteAuditRepository(database),
+        settings=category_settings,
+        notifier=publication_control_service.notifier,
+        clock=service.clock,
+        account_repository=auth_repository,
+    )
+
+
+@pytest.fixture()
 def client(
     service: AuthService,
     auth_parameters_service: AuthParametersService,
     category_service: CategoryService,
     product_service: ProductService,
     media_service: MediaService,
+    publication_control_service: PublicationControlService,
+    moderation_service: ModerationService,
     category_settings: Settings,
 ) -> TestClient:
     auth_repository.reset()
+    notification_repository.reset()
     test_app = create_app(category_settings)
     test_app.dependency_overrides[get_auth_service] = lambda: service
     with TestClient(test_app) as test_client:
@@ -296,6 +345,9 @@ def client(
         test_client.app.state.category_service = category_service
         test_client.app.state.product_service = product_service
         test_client.app.state.media_service = media_service
+        test_client.app.state.publication_control_service = publication_control_service
+        test_client.app.state.moderation_service = moderation_service
+        test_client.app.state.notifications_service = publication_control_service.notifier
         test_client.app.state.profile_service = ProfileService(
             repo=auth_repository,
             settings=category_settings,

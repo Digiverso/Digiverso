@@ -1,0 +1,174 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-09 Evidencia visual</title><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; background: #f4f7fb; color: #152238;
+           font-family: Segoe UI, Arial, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 30px; color: #0b3d67; }
+    h2 { margin: 30px 0 12px; font-size: 20px; color: #0b3d67; }
+    .meta { color: #52657a; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 10px;
+            padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e9f0; text-align: left; }
+    th { background: #eef3f8; color: #274b6d; }
+    .ok { color: #137333; font-weight: 700; }
+    .bad { color: #b3261e; font-weight: 700; }
+    pre { background: #111827; color: #d7e3f4; padding: 14px; border-radius: 8px;
+          overflow: auto; font-size: 12px; line-height: 1.35; max-height: 520px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px;
+             font-weight: 700; font-size: 12px; }
+    .badge-ok { background: #dff2e4; color: #137333; }
+    .badge-bad { background: #fde7e5; color: #b3261e; }
+    img { width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .case-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .status { font-size: 13px; color: #52657a; margin-bottom: 10px; }
+    .note { background: #fff7dd; border-left: 4px solid #e0a800; padding: 10px 14px;
+            border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+    </style></head><body>
+    <h1>HU-09 · Evidencia visual de testing</h1>
+    <div class="meta">Swagger UI ejecutado sobre instancia temporal de la API ·
+    2026-11-30 10:01:43</div>
+    <div class="note">Los archivos de prueba se generaron con firmas binarias reales (PNG, GIF, MP4, EICAR y 10 MB).
+    La carga devuelve el medio y <code>totalMedios</code>; el escaneo por firmas se ejecuta antes de asociar el archivo.</div>
+    <div class="grid">
+    <div class="card">
+      <div class="case-title">Ejecución de pruebas automatizadas · pytest</div>
+      <div class="status">Comando: tests/test_media_api.py + tests/test_media_domain.py · resultados nominales de HU-09</div>
+      <img src="00_pytest_report.png">
+    </div>
+    
+        <div class="card">
+          <div class="case-title">Precondición · Categoría activa (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="01_crear_categoria.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Producto en borrador (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="02_crear_producto.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 1 · Cargar imagen PNG válida (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="03_cargar_imagen.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Cargar video MP4 por campo file (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="04_cargar_video.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 2 · Formato GIF no permitido (400)</div>
+          <div class="status">Esperado: <b>400</b> ·
+          Obtenido: <b class="ok">400</b></div>
+          <img src="05_formato_gif.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Extensión engañosa (400)</div>
+          <div class="status">Esperado: <b>400</b> ·
+          Obtenido: <b class="ok">400</b></div>
+          <img src="06_extension_enganosa.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 3 · Imagen de 10 MB excede CAT-06 (413)</div>
+          <div class="status">Esperado: <b>413</b> ·
+          Obtenido: <b class="ok">413</b></div>
+          <img src="07_archivo_grande.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Escaneo rechaza firma EICAR (400)</div>
+          <div class="status">Esperado: <b>400</b> ·
+          Obtenido: <b class="ok">400</b></div>
+          <img src="08_escaneo_rechaza.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Sin archivo (400)</div>
+          <div class="status">Esperado: <b>400</b> ·
+          Obtenido: <b class="ok">400</b></div>
+          <img src="09_sin_archivo.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 4 · Otro productor elimina medio (403)</div>
+          <div class="status">Esperado: <b>403</b> ·
+          Obtenido: <b class="ok">403</b></div>
+          <img src="10_eliminar_ajeno.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Otro productor carga medio (403)</div>
+          <div class="status">Esperado: <b>403</b> ·
+          Obtenido: <b class="ok">403</b></div>
+          <img src="11_cargar_ajeno.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Producto para reordenamiento (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="12_producto_reorden.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Eliminación lógica reordena restantes (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="14_eliminar_y_reordenar.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Producto con 10 medios CAT-10 (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="15_producto_lleno.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 5 · Undécimo medio rechazado (409)</div>
+          <div class="status">Esperado: <b>409</b> ·
+          Obtenido: <b class="ok">409</b></div>
+          <img src="16_maximo_medios.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Producto para estado no editable (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="17_producto_revision.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Producto enviado a revisión (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="18_enviar_revision.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Medios requieren estado editable (409)</div>
+          <div class="status">Esperado: <b>409</b> ·
+          Obtenido: <b class="ok">409</b></div>
+          <img src="19_estado_no_editable.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Medios visibles en la ficha (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="20_ficha_con_medios.png">
+        </div>
+        </div>
+    </body></html>

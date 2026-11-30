@@ -18,6 +18,8 @@ from app.api.v1.categories import router as categories_router
 from app.api.v1.media import router as media_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.products import router as products_router
+from app.api.v1.publication_control import router as publication_control_router
+from app.api.v1.reporting import router as reporting_router
 from app.api.v1.showcase import router as showcase_router
 from app.api.v1.users import router as users_router
 from app.cache.auth_parameters import InMemoryAuthParametersCache
@@ -31,13 +33,19 @@ from app.repository.auth_parameters import SQLiteAuthParameterRepository
 from app.repository.categories import SQLiteCategoryRepository
 from app.repository.auth_repository import auth_repository
 from app.repository.database import Database
+from app.repository.email_repository import build_notification_sender
+from app.repository.notifications import notification_repository
 from app.repository.photo_storage import build_photo_storage
 from app.repository.products import SQLiteProductRepository
+from app.repository.reports import SQLiteReportRepository
 from app.services.auth_parameters import AuthParametersService
 from app.services.categories import CategoryService
 from app.services.media import MediaService
+from app.services.notifications import NotificationService
 from app.services.products import ProductService
 from app.services.profile_service import ProfileService
+from app.services.publication_control import PublicationControlService
+from app.services.reporting import ModerationService
 
 DESCRIPTION = """
 API REST de Digiverso con arquitectura de capas.
@@ -48,7 +56,7 @@ API REST de Digiverso con arquitectura de capas.
 - **Roles y permisos**: asignación de roles (AUT-09) y consulta/validación de permisos.
 - **Notificaciones**: preferencias, bandeja, lectura y cola de entrega (AUT-10/AUT-11).
 - **Administración**: consulta y actualización versionada de los parámetros de autenticación.
-- **Catálogo**: árbol de categorías, ciclo de vida de productos, medios del producto y búsqueda/vitrina.
+- **Catálogo**: árbol de categorías, ciclo de vida de productos, medios, búsqueda/vitrina, control de publicaciones, reportes y sanciones.
 - **Root**: estado del servicio.
 
 Todas las respuestas usan el sobre `message`, `data` y `success`.
@@ -110,6 +118,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings=settings,
             showcase_cache=application.state.product_service.showcase_cache,
         )
+        notifications = NotificationService(
+            repo=notification_repository,
+            settings=settings,
+            clock=auth_service.clock,
+            sender=build_notification_sender(settings),
+        )
+        application.state.notifications_service = notifications
+        application.state.publication_control_service = PublicationControlService(
+            repository=product_repository,
+            audit_repository=audit_repository,
+            notifier=notifications,
+            clock=auth_service.clock,
+            author_name_provider=lambda user_id: (
+                account.nombre
+                if (account := auth_repository.obtener_cuenta_por_id(user_id))
+                else None
+            ),
+        )
+        application.state.moderation_service = ModerationService(
+            repository=SQLiteReportRepository(database),
+            product_repository=product_repository,
+            audit_repository=audit_repository,
+            settings=settings,
+            notifier=notifications,
+            clock=auth_service.clock,
+            account_repository=auth_repository,
+            showcase_cache=application.state.product_service.showcase_cache,
+        )
         yield
 
     application = FastAPI(
@@ -165,6 +201,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {
                 "name": "Catálogo · Búsqueda y vitrina",
                 "description": "Búsqueda, filtros, vitrina por categoría y detalle público.",
+            },
+            {
+                "name": "Catálogo · Control de publicaciones",
+                "description": (
+                    "Cola de revisión, aprobación y rechazo con checklist, "
+                    "reportes con evidencia, sanciones CAT-15/16, separación de "
+                    "funciones y notificación a las partes."
+                ),
             },
             {
                 "name": "Root",
@@ -254,6 +298,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(products_router)
     application.include_router(media_router)
     application.include_router(showcase_router)
+    application.include_router(publication_control_router)
+    application.include_router(reporting_router)
 
     @application.get(
         "/",

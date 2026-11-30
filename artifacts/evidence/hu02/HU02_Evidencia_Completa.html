@@ -1,0 +1,139 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-02 Evidencia visual</title><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; background: #f4f7fb; color: #152238;
+           font-family: Segoe UI, Arial, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 30px; color: #0b3d67; }
+    h2 { margin: 30px 0 12px; font-size: 20px; color: #0b3d67; }
+    .meta { color: #52657a; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 10px;
+            padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e9f0; text-align: left; }
+    th { background: #eef3f8; color: #274b6d; }
+    .ok { color: #137333; font-weight: 700; }
+    .bad { color: #b3261e; font-weight: 700; }
+    pre { background: #111827; color: #d7e3f4; padding: 14px; border-radius: 8px;
+          overflow: auto; font-size: 12px; line-height: 1.35; max-height: 520px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px;
+             font-weight: 700; font-size: 12px; }
+    .badge-ok { background: #dff2e4; color: #137333; }
+    .badge-bad { background: #fde7e5; color: #b3261e; }
+    img { width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .case-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .status { font-size: 13px; color: #52657a; margin-bottom: 10px; }
+    .note { background: #fff7dd; border-left: 4px solid #e0a800; padding: 10px 14px;
+            border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+    </style></head><body>
+    <h1>HU-02 · Evidencia visual de testing</h1>
+    <div class="meta">Swagger UI ejecutado sobre instancia temporal de la API ·
+    2026-11-29 21:30:26</div>
+    <div class="note">Seguridad: tokens, refresh tokens y contraseñas se enmascaran en las capturas;
+    se usaron únicamente para ejecutar las peticiones reales.</div>
+    <div class="grid">
+    <div class="card">
+      <div class="case-title">Ejecución de pruebas automatizadas · pytest</div>
+      <div class="status">Comando: tests/test_auth_session.py · resultados nominales de HU-02</div>
+      <img src="00_pytest_report.png">
+    </div>
+    
+        <div class="card">
+          <div class="case-title">Precondición · Registro de cuenta</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="00_registro_setup.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Cuenta verificada</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="00_verificacion_setup.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 1 · Login exitoso con tokens</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="01_login_exitoso.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Rotación de refresh token</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="02_refresh_rotado.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 3 · Cierre de sesión (204)</div>
+          <div class="status">Esperado: <b>204</b> ·
+          Obtenido: <b class="ok">204</b></div>
+          <img src="03_logout_204.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Refresh revocado tras logout</div>
+          <div class="status">Esperado: <b>401</b> ·
+          Obtenido: <b class="ok">401</b></div>
+          <img src="04_refresh_revocado.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 4 · Correo inexistente (respuesta genérica)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="05_forgot_inexistente.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 4 · Correo existente (respuesta idéntica)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="06_forgot_existente.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Reset con contraseña débil (400)</div>
+          <div class="status">Esperado: <b>400</b> ·
+          Obtenido: <b class="ok">400</b></div>
+          <img src="07_reset_debil.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Reset exitoso y sesiones revocadas</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="08_reset_exitoso.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Login con contraseña anterior (401)</div>
+          <div class="status">Esperado: <b>401</b> ·
+          Obtenido: <b class="ok">401</b></div>
+          <img src="09_login_password_antigua.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Login con contraseña nueva (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="10_login_password_nueva.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Token de recuperación reutilizado (410)</div>
+          <div class="status">Esperado: <b>410</b> ·
+          Obtenido: <b class="ok">410</b></div>
+          <img src="11_reset_token_reutilizado.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 2 · Bloqueo tras intentos fallidos (423)</div>
+          <div class="status">Esperado: <b>423</b> ·
+          Obtenido: <b class="ok">423</b></div>
+          <img src="12_bloqueo_intentos.png">
+        </div>
+        </div>
+    </body></html>

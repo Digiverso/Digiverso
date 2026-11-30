@@ -1,0 +1,63 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-01 Reporte pytest</title><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; background: #f4f7fb; color: #152238;
+           font-family: Segoe UI, Arial, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 30px; color: #0b3d67; }
+    h2 { margin: 30px 0 12px; font-size: 20px; color: #0b3d67; }
+    .meta { color: #52657a; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 10px;
+            padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e9f0; text-align: left; }
+    th { background: #eef3f8; color: #274b6d; }
+    .ok { color: #137333; font-weight: 700; }
+    .bad { color: #b3261e; font-weight: 700; }
+    pre { background: #111827; color: #d7e3f4; padding: 14px; border-radius: 8px;
+          overflow: auto; font-size: 12px; line-height: 1.35; max-height: 520px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px;
+             font-weight: 700; font-size: 12px; }
+    .badge-ok { background: #dff2e4; color: #137333; }
+    .badge-bad { background: #fde7e5; color: #b3261e; }
+    img { width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .case-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .status { font-size: 13px; color: #52657a; margin-bottom: 10px; }
+    </style></head><body>
+    <h1>HU-01 · Registro y verificación de cuenta</h1>
+    <div class="meta">Evidencia de ejecución · 2026-11-29 21:14:34 ·
+    Comando: <code>D:\github\Digiverso\.venv\Scripts\python.exe -m pytest tests/test_auth.py -v --tb=short</code></div>
+    <div class="card">
+      <table><tr><th>Caso</th><th>Resultado</th><th>Prueba</th></tr><tr><td>Caso 1 · Registro exitoso (201, pendiente)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_registro_exitoso_crea_cuenta_pendiente_y_envia_correo</td></tr><tr><td>Caso 2 · Correo duplicado (409)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_correo_duplicado_responde_409_y_no_crea_otra_cuenta</td></tr><tr><td>Caso 3 · Contraseña débil (400)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_contrasena_debil_responde_400_con_detalle</td></tr><tr><td>Caso 4 · Token expirado (410)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_token_expirado_responde_410_y_no_activa_la_cuenta</td></tr><tr><td>Caso 5 · Verificación exitosa y login (200)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_verificacion_exitosa_activa_cuenta_y_habilita_login</td></tr><tr><td>Criterio · Token reutilizado (410)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_token_reutilizado_responde_410</td></tr><tr><td>Criterio · Login bloqueado antes de verificar (403)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_login_bloqueado_mientras_la_cuenta_esta_pendiente</td></tr><tr><td>Criterio · Aceptación de políticas obligatoria (400)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_aceptacion_de_politicas_es_obligatoria</td></tr><tr><td>Criterio · Rate limiting de registro (429)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_registro_aplica_rate_limit</td></tr><tr><td>Criterio · Plantilla de correo con enlace y vigencia</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_plantilla_de_correo_incluye_enlace_y_vigencia</td></tr><tr><td>Criterio · Endpoints documentados en OpenAPI</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_openapi_documenta_los_endpoints</td></tr><tr><td>Criterio · Swagger UI y ejemplos disponibles</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_auth.py::test_swagger_ui_y_ejemplos_estan_disponibles</td></tr></table>
+      <p class="ok">PASSED: 12 · <span class="bad">FAILED/ERROR: 0</span></p>
+    </div>
+    <h2>Salida completa de pytest</h2>
+    <pre>============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- D:\github\Digiverso\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\github\Digiverso
+plugins: anyio-4.16.0, playwright-0.10.0
+collecting ... collected 12 items
+
+tests/test_auth.py::test_registro_exitoso_crea_cuenta_pendiente_y_envia_correo PASSED [  8%]
+tests/test_auth.py::test_correo_duplicado_responde_409_y_no_crea_otra_cuenta PASSED [ 16%]
+tests/test_auth.py::test_contrasena_debil_responde_400_con_detalle PASSED [ 25%]
+tests/test_auth.py::test_token_expirado_responde_410_y_no_activa_la_cuenta PASSED [ 33%]
+tests/test_auth.py::test_verificacion_exitosa_activa_cuenta_y_habilita_login PASSED [ 41%]
+tests/test_auth.py::test_token_reutilizado_responde_410 PASSED           [ 50%]
+tests/test_auth.py::test_login_bloqueado_mientras_la_cuenta_esta_pendiente PASSED [ 58%]
+tests/test_auth.py::test_aceptacion_de_politicas_es_obligatoria PASSED   [ 66%]
+tests/test_auth.py::test_registro_aplica_rate_limit PASSED               [ 75%]
+tests/test_auth.py::test_plantilla_de_correo_incluye_enlace_y_vigencia PASSED [ 83%]
+tests/test_auth.py::test_openapi_documenta_los_endpoints PASSED          [ 91%]
+tests/test_auth.py::test_swagger_ui_y_ejemplos_estan_disponibles PASSED  [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\github\Digiverso\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 12 passed, 1 warning in 4.65s ========================
+</pre>
+    </body></html>

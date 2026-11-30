@@ -86,6 +86,45 @@ CREATE TABLE IF NOT EXISTS audit_log (
 
 CREATE INDEX IF NOT EXISTS idx_audit_entidad ON audit_log(entidad_id);
 
+CREATE TABLE IF NOT EXISTS reportes (
+    id                    TEXT PRIMARY KEY,
+    contenido_id          TEXT NOT NULL,
+    tipo_contenido        TEXT NOT NULL DEFAULT 'producto'
+        CHECK (tipo_contenido IN ('producto', 'resena', 'usuario')),
+    motivo                TEXT NOT NULL,
+    evidencia             TEXT NOT NULL,
+    estado                TEXT NOT NULL DEFAULT 'abierto'
+        CHECK (estado IN ('abierto', 'en_revision', 'desestimado', 'sancionado')),
+    reportante_id         TEXT NOT NULL,
+    fecha                 TEXT NOT NULL,
+    actualizado_en        TEXT NOT NULL,
+    decision              TEXT,
+    observacion           TEXT,
+    sancion_id            TEXT,
+    reportante_notificado INTEGER NOT NULL DEFAULT 0 CHECK (reportante_notificado IN (0, 1))
+);
+
+CREATE INDEX IF NOT EXISTS idx_reportes_estado ON reportes(estado, fecha);
+CREATE INDEX IF NOT EXISTS idx_reportes_contenido ON reportes(contenido_id);
+CREATE INDEX IF NOT EXISTS idx_reportes_reportante ON reportes(reportante_id);
+
+CREATE TABLE IF NOT EXISTS sanciones (
+    id               TEXT PRIMARY KEY,
+    reporte_id       TEXT NOT NULL REFERENCES reportes(id),
+    tipo             TEXT NOT NULL
+        CHECK (tipo IN ('advertencia', 'suspension_temporal', 'suspension_definitiva', 'retiro_contenido')),
+    duracion_dias    INTEGER,
+    usuario_afectado TEXT NOT NULL,
+    contenido_id     TEXT NOT NULL,
+    evidencia        TEXT NOT NULL DEFAULT '[]',
+    observacion      TEXT NOT NULL DEFAULT '',
+    fecha            TEXT NOT NULL,
+    apelable         INTEGER NOT NULL DEFAULT 1 CHECK (apelable IN (0, 1))
+);
+
+CREATE INDEX IF NOT EXISTS idx_sanciones_reporte ON sanciones(reporte_id);
+CREATE INDEX IF NOT EXISTS idx_sanciones_usuario ON sanciones(usuario_afectado);
+
 -- Parámetros de autenticación (HU-06). Cada versión es inmutable: las
 -- actualizaciones insertan una fila nueva con los valores anteriores.
 CREATE TABLE IF NOT EXISTS auth_parameter_versions (

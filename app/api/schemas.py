@@ -11,6 +11,7 @@ from app.domain.auth import Role
 from app.domain.auth_parameters import AUTH_MODULO, AuthParameterVersion
 from app.domain.category import Category
 from app.domain.product import MEDIO_ELIMINADO, Medio, Product
+from app.domain.reporting import Report, Sanction
 
 
 class CategoryNode(BaseModel):
@@ -238,9 +239,12 @@ class MediaUploadResponse(BaseModel):
     url: str
     orden: int
     estado: str
+    total_medios: int = Field(alias="totalMedios")
 
     @classmethod
-    def from_medio(cls, producto_id: str, medio: Medio) -> MediaUploadResponse:
+    def from_medio(
+        cls, producto_id: str, medio: Medio, *, total_medios: int
+    ) -> MediaUploadResponse:
         return cls(
             id=medio.id,
             producto_id=producto_id,
@@ -248,6 +252,7 @@ class MediaUploadResponse(BaseModel):
             url=medio.url,
             orden=medio.orden,
             estado=medio.estado,
+            total_medios=total_medios,
         )
 
 
@@ -498,3 +503,224 @@ class NotificationListData(BaseModel):
 class NotificationReadData(BaseModel):
     id: str
     leida: bool
+
+
+# ------------------------------------------------------------ HU-11 (SUB-13)
+class ReviewChecklistRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    autoria: bool = False
+    edad: bool = False
+    derechos: bool = False
+    contenido: bool = False
+    funciones: bool = False
+
+
+class PublicationRejectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    motivo: str | None = None
+    observacion: str | None = None
+
+
+class ReviewProductData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    nombre: str
+    descripcion: str
+    precio: int
+    moneda: str
+    edad_minima: int = Field(alias="edadMinima")
+    edad_maxima: int = Field(alias="edadMaxima")
+    categorias: list[str]
+    estado: str
+
+    @classmethod
+    def from_product(cls, product: Product) -> ReviewProductData:
+        return cls(
+            id=product.id,
+            nombre=product.nombre,
+            descripcion=product.descripcion,
+            precio=product.precio,
+            moneda=product.moneda,
+            edad_minima=product.edad_minima,
+            edad_maxima=product.edad_maxima,
+            categorias=list(product.categorias),
+            estado=product.estado,
+        )
+
+
+class ReviewQueueItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    producto: ReviewProductData
+    producto_id: str = Field(alias="productoId")
+    autor_id: str = Field(alias="autorId")
+    autor: str
+    fecha_envio: datetime = Field(alias="fechaEnvio")
+    medios: list[MedioResponse]
+    politicas: list[str]
+
+    @classmethod
+    def from_product(cls, product: Product, *, autor: str, politicas: list[str]) -> ReviewQueueItem:
+        return cls(
+            producto=ReviewProductData.from_product(product),
+            producto_id=product.id,
+            autor_id=product.autor_id,
+            autor=autor,
+            fecha_envio=product.estado_desde,
+            medios=[
+                MedioResponse(
+                    id=medio.id,
+                    tipo=medio.tipo,
+                    url=medio.url,
+                    orden=medio.orden,
+                    estado=medio.estado,
+                )
+                for medio in product.medios
+                if medio.visible
+            ],
+            politicas=list(politicas),
+        )
+
+
+class ReviewQueueData(BaseModel):
+    items: list[ReviewQueueItem]
+    total: int
+
+
+class PublicationApprovalData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    producto_id: str = Field(alias="productoId")
+    estado: str
+    fecha_publicacion: datetime = Field(alias="fechaPublicacion")
+    notificado: bool
+
+
+class PublicationRejectionData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    producto_id: str = Field(alias="productoId")
+    estado: str
+    motivo: str
+    observacion: str
+    notificado: bool
+
+# ------------------------------------------------------------ HU-12 (SUB-13)
+class ReportCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    contenido_id: str = Field(alias="contenidoId")
+    tipo_contenido: str = Field(default="producto", alias="tipoContenido")
+    motivo: str | None = None
+    evidencia: Any | None = None
+
+
+class SanctionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    tipo: str | None = None
+    duracion_dias: int | None = Field(default=None, alias="duracionDias")
+    usuario_afectado: str | None = Field(default=None, alias="usuarioAfectado")
+    observacion: str | None = None
+    evidencia: Any | None = None
+
+
+class SanctionCreateRequest(SanctionRequest):
+    reporte_id: str = Field(alias="reporteId")
+
+
+class ReportResolveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    decision: str | None = None
+    observacion: str | None = None
+    sancion: SanctionRequest | None = None
+
+
+class SanctionData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    reporte_id: str = Field(alias="reporteId")
+    tipo: str
+    duracion_dias: int | None = Field(default=None, alias="duracionDias")
+    usuario_afectado: str = Field(alias="usuarioAfectado")
+    contenido_id: str = Field(alias="contenidoId")
+    fecha: datetime
+    apelable: bool
+    canal_apelacion: str = Field(alias="canalApelacion")
+
+    @classmethod
+    def from_sanction(cls, sanction: Sanction) -> SanctionData:
+        return cls(
+            id=sanction.id,
+            reporte_id=sanction.reporte_id,
+            tipo=sanction.tipo,
+            duracion_dias=sanction.duracion_dias,
+            usuario_afectado=sanction.usuario_afectado,
+            contenido_id=sanction.contenido_id,
+            fecha=sanction.fecha,
+            apelable=sanction.apelable,
+            canal_apelacion=sanction.canal_apelacion,
+        )
+
+
+class ReportData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    contenido_id: str = Field(alias="contenidoId")
+    tipo_contenido: str = Field(alias="tipoContenido")
+    motivo: str
+    evidencia: Any
+    estado: str
+    fecha: datetime
+    decision: str | None = None
+    observacion: str | None = None
+    sancion: SanctionData | None = None
+
+    @classmethod
+    def from_report(
+        cls, report: Report, *, sancion: Sanction | None = None
+    ) -> ReportData:
+        return cls(
+            id=report.id,
+            contenido_id=report.contenido_id,
+            tipo_contenido=report.tipo_contenido,
+            motivo=report.motivo,
+            evidencia=report.evidencia,
+            estado=report.estado,
+            fecha=report.fecha,
+            decision=report.decision,
+            observacion=report.observacion,
+            sancion=SanctionData.from_sanction(sancion) if sancion else None,
+        )
+
+
+class ReportQueueData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    items: list[ReportData]
+    total: int
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+
+
+class ReportResolutionData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    reporte_id: str = Field(alias="reporteId")
+    contenido_id: str = Field(alias="contenidoId")
+    estado: str
+    decision: str
+    sancion: SanctionData | None = None
+    observacion: str
+    notificado: bool
+
+
+ReportData.model_rebuild()
+ReportQueueData.model_rebuild()
+ReportResolutionData.model_rebuild()

@@ -1,0 +1,60 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-12 Reporte pytest</title><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; background: #f4f7fb; color: #152238;
+           font-family: Segoe UI, Arial, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 30px; color: #0b3d67; }
+    .meta { color: #52657a; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 10px;
+            padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e9f0; text-align: left; }
+    th { background: #eef3f8; color: #274b6d; }
+    .ok { color: #137333; font-weight: 700; }
+    .bad { color: #b3261e; font-weight: 700; }
+    pre { background: #111827; color: #d7e3f4; padding: 14px; border-radius: 8px;
+          overflow: auto; font-size: 12px; line-height: 1.35; max-height: 520px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px;
+             font-weight: 700; font-size: 12px; }
+    .badge-ok { background: #dff2e4; color: #137333; }
+    .badge-bad { background: #fde7e5; color: #b3261e; }
+    img { width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .case-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .status { font-size: 13px; color: #52657a; margin-bottom: 10px; }
+    .note { background: #fff7dd; border-left: 4px solid #e0a800; padding: 10px 14px;
+            border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+    </style></head><body>
+    <h1>HU-12 · Reportes y sanciones</h1>
+    <div class="meta">Ejecución · 2026-11-30 16:01:11 ·
+    <code>D:\github\Digiverso\.venv\Scripts\python.exe -m pytest tests/test_reporting_api.py -v --tb=short</code></div>
+    <div class="card"><table><tr><th>Caso</th><th>Resultado</th><th>Prueba</th></tr><tr><td>Caso · Reporte válido sin identidad</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_reporting_api.py::test_reporte_valido_queda_abierto_y_no_revela_reportante</td></tr><tr><td>Criterio · Motivo CAT-14 inválido (400)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_reporting_api.py::test_motivo_invalido_devuelve_400</td></tr><tr><td>Criterio · Evidencia obligatoria (400)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_reporting_api.py::test_evidencia_obligatoria_devuelve_400</td></tr><tr><td>Caso · Reporte duplicado (409)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_reporting_api.py::test_reporte_duplicado_devuelve_409</td></tr><tr><td>Caso · Acceso no administrador (403)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_reporting_api.py::test_consulta_de_reportes_requiere_administrador</td></tr><tr><td>Caso · Cola con evidencia (200)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_reporting_api.py::test_cola_administrativa_ordena_por_antiguedad_y_expone_evidencia</td></tr><tr><td>Caso · Desestimar y notificar (200)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_reporting_api.py::test_desestimar_reporte_notifica_al_reportante</td></tr><tr><td>Caso · Sanción y archivo (201)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_reporting_api.py::test_sancion_temporal_archiva_contenido_y_notifica_a_las_partes</td></tr><tr><td>Criterio · Tipo CAT-15 inválido (400)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_reporting_api.py::test_sancion_con_tipo_invalido_devuelve_400_cat_15</td></tr><tr><td>Criterio · Duración CAT-16 (400)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_reporting_api.py::test_suspension_temporal_sin_duracion_devuelve_400_cat_16</td></tr><tr><td>Criterio · Reporte ya resuelto (409)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_reporting_api.py::test_reporte_resuelto_no_se_puede_resolver_de_nuevo</td></tr></table>
+    <p class="ok">PASSED: 11 · <span class="bad">FAILED/ERROR: 0</span></p></div>
+    <pre>============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- D:\github\Digiverso\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\github\Digiverso
+plugins: anyio-4.16.0, playwright-0.10.0
+collecting ... collected 11 items
+
+tests/test_reporting_api.py::test_reporte_valido_queda_abierto_y_no_revela_reportante PASSED [  9%]
+tests/test_reporting_api.py::test_motivo_invalido_devuelve_400 PASSED    [ 18%]
+tests/test_reporting_api.py::test_evidencia_obligatoria_devuelve_400 PASSED [ 27%]
+tests/test_reporting_api.py::test_reporte_duplicado_devuelve_409 PASSED  [ 36%]
+tests/test_reporting_api.py::test_consulta_de_reportes_requiere_administrador PASSED [ 45%]
+tests/test_reporting_api.py::test_cola_administrativa_ordena_por_antiguedad_y_expone_evidencia PASSED [ 54%]
+tests/test_reporting_api.py::test_desestimar_reporte_notifica_al_reportante PASSED [ 63%]
+tests/test_reporting_api.py::test_sancion_temporal_archiva_contenido_y_notifica_a_las_partes PASSED [ 72%]
+tests/test_reporting_api.py::test_sancion_con_tipo_invalido_devuelve_400_cat_15 PASSED [ 81%]
+tests/test_reporting_api.py::test_suspension_temporal_sin_duracion_devuelve_400_cat_16 PASSED [ 90%]
+tests/test_reporting_api.py::test_reporte_resuelto_no_se_puede_resolver_de_nuevo PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\github\Digiverso\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================= 11 passed, 1 warning in 11.17s ========================
+</pre>
+    </body></html>

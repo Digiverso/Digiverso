@@ -1,0 +1,25 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- D:\github\Digiverso\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\github\Digiverso
+plugins: anyio-4.16.0, playwright-0.10.0
+collecting ... collected 10 items
+
+tests/test_publication_control_api.py::test_cola_solo_en_revision_ordenada_y_con_expediente PASSED [ 10%]
+tests/test_publication_control_api.py::test_cola_requiere_rol_administrador PASSED [ 20%]
+tests/test_publication_control_api.py::test_aprobar_con_checklist_publica_e_indexa PASSED [ 30%]
+tests/test_publication_control_api.py::test_aprobar_con_checklist_incompleto_devuelve_400_sin_cambios PASSED [ 40%]
+tests/test_publication_control_api.py::test_rechazar_sin_motivo_devuelve_400_sin_cambios PASSED [ 50%]
+tests/test_publication_control_api.py::test_rechazar_con_motivo_y_observacion_devuelve_200 PASSED [ 60%]
+tests/test_publication_control_api.py::test_rechazo_mantiene_producto_corregible_y_permite_reenvio PASSED [ 70%]
+tests/test_publication_control_api.py::test_administrador_no_puede_revisar_producto_propio PASSED [ 80%]
+tests/test_publication_control_api.py::test_producto_inexistente_devuelve_404 PASSED [ 90%]
+tests/test_publication_control_api.py::test_notificacion_al_productor_incluye_decision_y_motivo PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\github\Digiverso\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 10 passed, 1 warning in 5.34s ========================

@@ -1,0 +1,75 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-10 Reporte pytest</title><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; background: #f4f7fb; color: #152238;
+           font-family: Segoe UI, Arial, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 30px; color: #0b3d67; }
+    h2 { margin: 30px 0 12px; font-size: 20px; color: #0b3d67; }
+    .meta { color: #52657a; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 10px;
+            padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e9f0; text-align: left; }
+    th { background: #eef3f8; color: #274b6d; }
+    .ok { color: #137333; font-weight: 700; }
+    .bad { color: #b3261e; font-weight: 700; }
+    pre { background: #111827; color: #d7e3f4; padding: 14px; border-radius: 8px;
+          overflow: auto; font-size: 12px; line-height: 1.35; max-height: 520px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px;
+             font-weight: 700; font-size: 12px; }
+    .badge-ok { background: #dff2e4; color: #137333; }
+    .badge-bad { background: #fde7e5; color: #b3261e; }
+    img { width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .case-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .status { font-size: 13px; color: #52657a; margin-bottom: 10px; }
+    .note { background: #fff7dd; border-left: 4px solid #e0a800; padding: 10px 14px;
+            border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+    </style></head><body>
+    <h1>HU-10 · Búsqueda, filtros, vitrina y detalle</h1>
+    <div class="meta">Evidencia de ejecución · 2026-11-30 10:51:57 ·
+    Comando: <code>D:\github\Digiverso\.venv\Scripts\python.exe -m pytest tests/test_catalog_discovery_api.py tests/test_catalog_search_domain.py -v --tb=short</code></div>
+    <div class="card">
+      <table><tr><th>Caso</th><th>Resultado</th><th>Prueba</th></tr><tr><td>Caso 1 · Búsqueda por texto (200)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_discovery_api.py::test_busqueda_devuelve_solo_publicados_y_campos_publicos</td></tr><tr><td>Criterio · Sinónimos y tolerancia</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_discovery_api.py::test_indice_con_sinonimos_y_tolerancia_a_errores</td></tr><tr><td>Caso 2 · Filtro por edad CAT-03 (200)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_discovery_api.py::test_filtro_por_edad_devuelve_solo_productos_compatibles</td></tr><tr><td>Criterio · Filtros AND y orden</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_discovery_api.py::test_filtros_se_combinan_con_and_y_orden_es_permitido</td></tr><tr><td>Criterio · Filtros inválidos (422)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_discovery_api.py::test_filtros_invalidos_devuelven_422</td></tr><tr><td>Caso 3 · No publicado para visitante (404)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_discovery_api.py::test_detalle_de_no_publicado_es_404_para_visitante</td></tr><tr><td>Criterio · Detalle público sin datos privados</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_discovery_api.py::test_detalle_publicado_incluye_medios_edad_y_oculta_datos_privados</td></tr><tr><td>Criterio · Licencia da acceso (200)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_discovery_api.py::test_licencia_vigente_da_acceso_a_producto_no_publicado</td></tr><tr><td>Caso 4 · Vitrina agrupada (200)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_discovery_api.py::test_showcase_agrupa_publicados_y_se_invalida_al_archivar</td></tr><tr><td>Caso 5 · Paginación estable (200)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_discovery_api.py::test_paginacion_tiene_total_y_orden_estable</td></tr><tr><td>Dominio · Normalización de texto</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_normaliza_acentos_y_puntuacion</td></tr><tr><td>Dominio · Expansión de sinónimos</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_sinonimos_se_expanden_en_grupos</td></tr><tr><td>Dominio · Tolerancia y relevancia</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_tolerancia_a_errores_y_puntaje</td></tr><tr><td>Dominio · Orden y paginación válidos</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_validate_query_normaliza_orden_y_paginacion</td></tr><tr><td>Dominio · Validación de filtros inválidos</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios0]</td></tr><tr><td>Dominio · Validación de filtros inválidos</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios1]</td></tr><tr><td>Dominio · Validación de filtros inválidos</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios2]</td></tr><tr><td>Dominio · Validación de filtros inválidos</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios3]</td></tr><tr><td>Dominio · Validación de filtros inválidos</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios4]</td></tr><tr><td>Dominio · Validación de filtros inválidos</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios5]</td></tr><tr><td>Dominio · Validación de filtros inválidos</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios6]</td></tr><tr><td>Dominio · Validación de filtros inválidos</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios7]</td></tr></table>
+      <p class="ok">PASSED: 22 · <span class="bad">FAILED/ERROR: 0</span></p>
+    </div>
+    <h2>Salida completa de pytest</h2>
+    <pre>============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- D:\github\Digiverso\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\github\Digiverso
+plugins: anyio-4.16.0, playwright-0.10.0
+collecting ... collected 22 items
+
+tests/test_catalog_discovery_api.py::test_busqueda_devuelve_solo_publicados_y_campos_publicos PASSED [  4%]
+tests/test_catalog_discovery_api.py::test_indice_con_sinonimos_y_tolerancia_a_errores PASSED [  9%]
+tests/test_catalog_discovery_api.py::test_filtro_por_edad_devuelve_solo_productos_compatibles PASSED [ 13%]
+tests/test_catalog_discovery_api.py::test_filtros_se_combinan_con_and_y_orden_es_permitido PASSED [ 18%]
+tests/test_catalog_discovery_api.py::test_filtros_invalidos_devuelven_422 PASSED [ 22%]
+tests/test_catalog_discovery_api.py::test_detalle_de_no_publicado_es_404_para_visitante PASSED [ 27%]
+tests/test_catalog_discovery_api.py::test_detalle_publicado_incluye_medios_edad_y_oculta_datos_privados PASSED [ 31%]
+tests/test_catalog_discovery_api.py::test_licencia_vigente_da_acceso_a_producto_no_publicado PASSED [ 36%]
+tests/test_catalog_discovery_api.py::test_showcase_agrupa_publicados_y_se_invalida_al_archivar PASSED [ 40%]
+tests/test_catalog_discovery_api.py::test_paginacion_tiene_total_y_orden_estable PASSED [ 45%]
+tests/test_catalog_search_domain.py::test_normaliza_acentos_y_puntuacion PASSED [ 50%]
+tests/test_catalog_search_domain.py::test_sinonimos_se_expanden_en_grupos PASSED [ 54%]
+tests/test_catalog_search_domain.py::test_tolerancia_a_errores_y_puntaje PASSED [ 59%]
+tests/test_catalog_search_domain.py::test_validate_query_normaliza_orden_y_paginacion PASSED [ 63%]
+tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios0] PASSED [ 68%]
+tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios1] PASSED [ 72%]
+tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios2] PASSED [ 77%]
+tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios3] PASSED [ 81%]
+tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios4] PASSED [ 86%]
+tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios5] PASSED [ 90%]
+tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios6] PASSED [ 95%]
+tests/test_catalog_search_domain.py::test_validate_query_rechaza_valores_invalidos[cambios7] PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\github\Digiverso\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 22 passed, 1 warning in 7.64s ========================
+</pre>
+    </body></html>

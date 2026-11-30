@@ -121,6 +121,9 @@ class Settings:
     notification_retention_days: int = 30
     notification_max_retries: int = 3
 
+    # Reportes y sanciones (HU-12). CAT-16 limita la suspensión temporal.
+    sanction_max_suspension_days: int = 365
+
     # Catálogo (HU-07)
     database_path: Path = field(
         default_factory=lambda: sqlite_path(
@@ -246,6 +249,9 @@ def load_settings() -> Settings:
         profile_photo_s3_endpoint=value("PROFILE_PHOTO_S3_ENDPOINT", ""),
         notification_retention_days=int(value("AUT_11_RETENTION_DAYS", "30")),
         notification_max_retries=int(value("NOTIFICATION_MAX_RETRIES", "3")),
+        sanction_max_suspension_days=int(
+            value("CAT_16_MAX_SUSPENSION_DAYS", "365")
+        ),
         database_path=sqlite_path(value("DATABASE_URL", "sqlite:///./dev.db")),
         category_name_min_length=int(value("CAT_17_MIN_LENGTH", "2")),
         category_name_max_length=int(value("CAT_17_MAX_LENGTH", "80")),
