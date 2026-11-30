@@ -160,6 +160,14 @@ class ConsumerRequiredError(CatalogError):
     code = "CONSUMER_REQUIRED"
 
 
+# ------------------------------------------------------------------ HU-16
+class SalesForbiddenError(ForbiddenError):
+    """El actor no tiene permisos para consultar ventas o liquidaciones."""
+
+    code = "SALES_FORBIDDEN"
+
+
+
 class LicenseNotFoundError(CatalogError):
     status_code = 404
     code = "LICENSE_NOT_FOUND"

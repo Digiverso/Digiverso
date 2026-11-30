@@ -185,6 +185,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             audit_repository=audit_repository,
             settings=settings,
             clock=auth_service.clock,
+            notifier=notification_service,
+        )
+        event_bus.subscribe(
+            "order.paid", application.state.commerce_service.handle_order_paid
         )
         yield
 
