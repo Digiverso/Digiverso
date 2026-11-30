@@ -329,3 +329,193 @@ class SQLiteCommerceRepository:
                 for row in licencias
             ],
         }
+
+    # ------------------------------------------------------------------ HU-16
+    @staticmethod
+    def _sale(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "ventaId": row["id"],
+            "ordenId": row["orden_id"],
+            "productId": row["producto_id"],
+            "productorId": row["productor_id"],
+            "producto": row["producto"],
+            "monto": int(row["monto"]),
+            "comision": int(row["comision"]),
+            "neto": int(row["neto"]),
+            "moneda": row["moneda"],
+            "fecha": row["fecha"],
+        }
+
+    @staticmethod
+    def _payout(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "payoutId": row["id"],
+            "productorId": row["productor_id"],
+            "periodo": row["periodo"],
+            "total": int(row["total"]),
+            "moneda": row["moneda"],
+            "estado": row["estado"],
+            "fechaGeneracion": row["fecha_generacion"],
+        }
+
+    def get_sale_by_order(self, order_id: str) -> dict[str, Any] | None:
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM ventas WHERE orden_id = ?", (order_id,)
+            ).fetchone()
+        return self._sale(row) if row is not None else None
+
+    def create_sale(self, sale: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT * FROM ventas WHERE orden_id = ?", (sale["ordenId"],)
+            ).fetchone()
+            if existing is not None:
+                return self._sale(existing), False
+            numero = connection.execute(
+                "SELECT COALESCE(MAX(CAST(substr(id, 6) AS INTEGER)), 0) + 1 AS siguiente "
+                "FROM ventas WHERE id GLOB 'sale_[0-9]*'"
+            ).fetchone()
+            venta_id = sale.get("ventaId") or f"sale_{int(numero['siguiente']):03d}"
+            connection.execute(
+                """
+                INSERT INTO ventas
+                    (id, orden_id, producto_id, productor_id, producto, monto, comision, neto, moneda, fecha)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    venta_id,
+                    sale["ordenId"],
+                    sale["productId"],
+                    sale["productorId"],
+                    sale["producto"],
+                    int(sale["monto"]),
+                    int(sale["comision"]),
+                    int(sale["neto"]),
+                    sale["moneda"],
+                    sale["fecha"],
+                ),
+            )
+            row = connection.execute(
+                "SELECT * FROM ventas WHERE id = ?", (venta_id,)
+            ).fetchone()
+        assert row is not None
+        return self._sale(row), True
+
+    def list_sales(
+        self, producer_id: str, *, offset: int, limit: int
+    ) -> dict[str, Any]:
+        with self.database.connection() as connection:
+            total = int(
+                connection.execute(
+                    "SELECT COUNT(*) AS total FROM ventas WHERE productor_id = ?",
+                    (producer_id,),
+                ).fetchone()["total"]
+            )
+            total_neto = int(
+                connection.execute(
+                    "SELECT COALESCE(SUM(neto), 0) AS total_neto FROM ventas WHERE productor_id = ?",
+                    (producer_id,),
+                ).fetchone()["total_neto"]
+            )
+            rows = connection.execute(
+                """
+                SELECT * FROM ventas
+                WHERE productor_id = ?
+                ORDER BY fecha DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (producer_id, limit, offset),
+            ).fetchall()
+        return {
+            "total": total,
+            "totalNeto": total_neto,
+            "items": [self._sale(row) for row in rows],
+        }
+
+    def list_payouts(
+        self, producer_id: str, *, offset: int, limit: int
+    ) -> dict[str, Any]:
+        with self.database.connection() as connection:
+            total = int(
+                connection.execute(
+                    "SELECT COUNT(*) AS total FROM liquidaciones WHERE productor_id = ?",
+                    (producer_id,),
+                ).fetchone()["total"]
+            )
+            rows = connection.execute(
+                """
+                SELECT * FROM liquidaciones
+                WHERE productor_id = ?
+                ORDER BY fecha_generacion DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (producer_id, limit, offset),
+            ).fetchall()
+        return {"total": total, "items": [self._payout(row) for row in rows]}
+
+    def eligible_sales_for_payout(
+        self, *, producer_id: str, cutoff_iso: str
+    ) -> list[dict[str, Any]]:
+        with self.database.connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT v.*
+                FROM ventas v
+                LEFT JOIN liquidacion_ventas lv ON lv.venta_id = v.id
+                WHERE v.productor_id = ? AND v.fecha <= ? AND lv.venta_id IS NULL
+                ORDER BY v.fecha ASC, v.id ASC
+                """,
+                (producer_id, cutoff_iso),
+            ).fetchall()
+        return [self._sale(row) for row in rows]
+
+    def list_producers_with_pending_sales(self) -> list[str]:
+        with self.database.connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT DISTINCT v.productor_id
+                FROM ventas v
+                LEFT JOIN liquidacion_ventas lv ON lv.venta_id = v.id
+                WHERE lv.venta_id IS NULL
+                ORDER BY v.productor_id
+                """
+            ).fetchall()
+        return [str(row["productor_id"]) for row in rows]
+
+    def create_payout(
+        self,
+        *,
+        producer_id: str,
+        periodo: str,
+        total: int,
+        moneda: str,
+        fecha_generacion: str,
+        sale_ids: list[str],
+    ) -> dict[str, Any]:
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            numero = connection.execute(
+                "SELECT COALESCE(MAX(CAST(substr(id, 5) AS INTEGER)), 0) + 1 AS siguiente "
+                "FROM liquidaciones WHERE id GLOB 'pay_[0-9]*'"
+            ).fetchone()
+            payout_id = f"pay_{int(numero['siguiente']):03d}"
+            connection.execute(
+                """
+                INSERT INTO liquidaciones
+                    (id, productor_id, periodo, total, moneda, estado, fecha_generacion)
+                VALUES (?, ?, ?, ?, ?, 'pendiente', ?)
+                """,
+                (payout_id, producer_id, periodo, int(total), moneda, fecha_generacion),
+            )
+            for sale_id in sale_ids:
+                connection.execute(
+                    "INSERT INTO liquidacion_ventas (liquidacion_id, venta_id) VALUES (?, ?)",
+                    (payout_id, sale_id),
+                )
+            row = connection.execute(
+                "SELECT * FROM liquidaciones WHERE id = ?", (payout_id,)
+            ).fetchone()
+        assert row is not None
+        return self._payout(row)

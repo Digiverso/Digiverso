@@ -124,6 +124,43 @@ CREATE TABLE IF NOT EXISTS descargas (
 
 CREATE INDEX IF NOT EXISTS idx_descargas_licencia ON descargas(licencia_id);
 
+-- Comercio (HU-16): ventas inmutables y liquidaciones de productores.
+CREATE TABLE IF NOT EXISTS ventas (
+    id           TEXT PRIMARY KEY,
+    orden_id     TEXT NOT NULL UNIQUE,
+    producto_id  TEXT NOT NULL,
+    productor_id TEXT NOT NULL,
+    producto     TEXT NOT NULL,
+    monto        INTEGER NOT NULL,
+    comision     INTEGER NOT NULL,
+    neto         INTEGER NOT NULL,
+    moneda       TEXT NOT NULL,
+    fecha        TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ventas_productor_fecha
+    ON ventas(productor_id, fecha DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS liquidaciones (
+    id               TEXT PRIMARY KEY,
+    productor_id     TEXT NOT NULL,
+    periodo          TEXT NOT NULL,
+    total            INTEGER NOT NULL,
+    moneda           TEXT NOT NULL,
+    estado           TEXT NOT NULL CHECK (estado IN ('pendiente', 'pagada', 'fallida')),
+    fecha_generacion TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_liquidaciones_productor_fecha
+    ON liquidaciones(productor_id, fecha_generacion DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS liquidacion_ventas (
+    liquidacion_id TEXT NOT NULL REFERENCES liquidaciones(id),
+    venta_id       TEXT NOT NULL REFERENCES ventas(id),
+    PRIMARY KEY (liquidacion_id, venta_id),
+    UNIQUE (venta_id)
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     entidad     TEXT NOT NULL,

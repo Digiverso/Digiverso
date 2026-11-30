@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import is_dataclass, replace
 from typing import Any, Callable
 
 from fastapi.testclient import TestClient
@@ -216,8 +216,10 @@ def test_flags_comu_03_y_04_pueden_desactivarse(
 ):
     product_id = _producto(client, create_product)
     service = client.app.state.review_service
-    # HU-13 expone una vista de settings; ``replace`` necesita el dataclass base.
-    base_settings = getattr(service.settings, "_base", service.settings)
+    # HU-13/HU-17 encadenan vistas de settings; ``replace`` necesita el dataclass base.
+    base_settings = service.settings
+    while not is_dataclass(base_settings):
+        base_settings = getattr(base_settings, "_base", base_settings)
     service.settings = replace(
         base_settings,
         community_require_purchase=False,

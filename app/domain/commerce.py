@@ -1,9 +1,4 @@
-"""Reglas puras de licencias, URLs firmadas y paginación de Comercio (HU-15).
-
-La URL firmada es un token ``payload.firma`` en base64url. El payload guarda la
-clave del objeto en almacenamiento, la licencia, la compra y el vencimiento;
-cualquier alteración invalida la firma HMAC-SHA256.
-"""
+"""Reglas puras de Comercio: licencias/descargas (HU-15) y ventas/liquidaciones (HU-16)."""
 
 from __future__ import annotations
 
@@ -14,7 +9,8 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -28,6 +24,77 @@ LICENSE_CONDITIONS = "Uso personal, sin edición ni reventa"
 LICENSE_TYPE = "estandar"
 
 ESTADO_PAGADA = "pagada"
+
+# HU-16
+EVENTO_ORDER_PAID = "order.paid"
+DEFAULT_COMMISSION_PERCENTAGE = Decimal("15")
+DEFAULT_PRODUCER_PERCENTAGE = Decimal("85")
+DEFAULT_CURRENCY = "COP"
+DEFAULT_PAYOUT_DAYS = 15
+DEFAULT_PAYOUT_MINIMUM = 50000
+
+
+@dataclass(frozen=True)
+class SaleAmounts:
+    monto: int
+    comision: int
+    neto: int
+    moneda: str
+
+
+@dataclass(frozen=True)
+class SaleRecord:
+    venta_id: str
+    orden_id: str
+    product_id: str
+    productor_id: str
+    producto: str
+    monto: int
+    comision: int
+    neto: int
+    moneda: str
+    fecha: datetime
+
+
+@dataclass(frozen=True)
+class PayoutRecord:
+    payout_id: str
+    productor_id: str
+    periodo: str
+    total: int
+    moneda: str
+    estado: str
+    fecha_generacion: datetime
+
+
+def money_int(value: Decimal | int | str) -> int:
+    return int(Decimal(value).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def calculate_sale_amounts(
+    monto: int,
+    *,
+    commission_percentage: Decimal | int | str = DEFAULT_COMMISSION_PERCENTAGE,
+    producer_percentage: Decimal | int | str = DEFAULT_PRODUCER_PERCENTAGE,
+    moneda: str = DEFAULT_CURRENCY,
+) -> SaleAmounts:
+    monto_decimal = Decimal(int(monto))
+    comision_pct = Decimal(str(commission_percentage))
+    producer_pct = Decimal(str(producer_percentage))
+    # COM-01 drives commission; COM-02 is validated as the commercial agreement.
+    comision = money_int(monto_decimal * comision_pct / Decimal("100"))
+    neto = money_int(monto_decimal - Decimal(comision))
+    esperado = money_int(monto_decimal * producer_pct / Decimal("100"))
+    if neto != esperado:
+        neto = esperado
+        comision = money_int(monto_decimal - Decimal(neto))
+    return SaleAmounts(monto=int(monto_decimal), comision=comision, neto=neto, moneda=moneda)
+
+
+def payout_eligible(fecha_venta: datetime, *, now: datetime, payout_days: int) -> bool:
+    venta = fecha_venta.astimezone(timezone.utc)
+    limite = venta + timedelta(days=int(payout_days))
+    return now.astimezone(timezone.utc) >= limite
 
 
 @dataclass(frozen=True)
