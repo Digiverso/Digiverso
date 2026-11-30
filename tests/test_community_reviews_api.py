@@ -216,8 +216,10 @@ def test_flags_comu_03_y_04_pueden_desactivarse(
 ):
     product_id = _producto(client, create_product)
     service = client.app.state.review_service
+    # HU-13 expone una vista de settings; ``replace`` necesita el dataclass base.
+    base_settings = getattr(service.settings, "_base", service.settings)
     service.settings = replace(
-        service.settings,
+        base_settings,
         community_require_purchase=False,
         community_unique_review=False,
     )
