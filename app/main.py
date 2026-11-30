@@ -19,6 +19,7 @@ from app.api.v1.admin_commerce_parameters import (
 )
 from app.api.v1.admin_users import router as admin_users_router
 from app.api.v1.categories import router as categories_router
+from app.api.v1.commerce import router as commerce_router
 from app.api.v1.media import router as media_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.products import router as products_router
@@ -41,6 +42,7 @@ from app.repository.events import InMemoryEventBus
 from app.repository.notifications import notification_repository
 from app.repository.categories import SQLiteCategoryRepository
 from app.repository.auth_repository import auth_repository
+from app.repository.commerce import SQLiteCommerceRepository
 # Se importa después de las líneas compartidas para no colisionar con HU-11/HU-12.
 from app.repository.catalog_parameters import SQLiteCatalogParameterRepository
 from app.repository.database import Database
@@ -49,6 +51,7 @@ from app.repository.products import SQLiteProductRepository
 from app.services.auth_parameters import AuthParametersService
 from app.services.catalog_parameters import CatalogParametersService
 from app.services.categories import CategoryService
+from app.services.commerce import CommerceService
 from app.services.commerce_parameters import CommerceParametersService
 from app.services.media import MediaService
 from app.services.notifications import NotificationService
@@ -56,17 +59,27 @@ from app.services.products import ProductService
 from app.services.publication_control import PublicationControlService
 from app.services.profile_service import ProfileService
 
+# HU-19: se agrupan al final para no solapar las importaciones que añaden
+# otras historias (HU-11/HU-12/HU-13/HU-18) en los mismos bloques.
+from app.api.v1.community import router as community_router
+from app.cache.community_feed import InMemoryCommunityFeedCache
+from app.domain.community import CommunitySettings
+from app.repository.community import SQLiteCommunityRepository
+from app.services.community import CommunityService
+
 DESCRIPTION = """
 API REST de Digiverso con arquitectura de capas.
 
 ## Módulos
 
 - **Autenticación**: registro, verificación de correo, sesión y perfil de usuario.
+- **Comunidad**: seguimiento, feed de seguidos, intereses y recomendaciones.
 - **Roles y permisos**: asignación de roles (AUT-09) y consulta/validación de permisos.
 - **Notificaciones**: preferencias, bandeja, lectura y cola de entrega (AUT-10/AUT-11).
 - **Administración**: consulta y actualización versionada de los parámetros de autenticación.
 - **Catálogo**: árbol de categorías, ciclo de vida de productos, medios del producto, búsqueda/vitrina y control de publicaciones (HU-11).
-- **Comercio**: consulta y actualización versionada de los parámetros de comisión, pagos y liquidaciones (HU-17).
+- **Comercio**: licencias de uso, descargas con URL firmada e historial de compras (HU-15).
+- **Parámetros de comercio**: consulta y actualización versionada de los parámetros de comisión, pagos y liquidaciones (HU-17).
 - **Root**: estado del servicio.
 
 Todas las respuestas usan el sobre `message`, `data` y `success`.
@@ -133,6 +146,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings=settings,
         )
         product_repository = SQLiteProductRepository(database)
+        # HU-19 se inicializa aquí, lejos del bloque de medios que otras
+        # historias insertan justo antes de ``yield``.
+        application.state.community_settings = CommunitySettings.from_env()
+        application.state.community_feed_cache = InMemoryCommunityFeedCache()
+        application.state.community_service = CommunityService(
+            repository=SQLiteCommunityRepository(database),
+            product_repository=product_repository,
+            category_repository=SQLiteCategoryRepository(database),
+            account_provider=auth_repository.obtener_cuenta_por_id,
+            cache=application.state.community_feed_cache,
+            settings=application.state.community_settings,
+        )
         audit_repository = SQLiteAuditRepository(database)
         application.state.product_service = ProductService(
             repository=product_repository,
@@ -170,6 +195,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             notifier=notification_service,
             clock=auth_service.clock,
             showcase_cache=application.state.product_service.showcase_cache,
+        )
+        application.state.commerce_service = CommerceService(
+            repository=SQLiteCommerceRepository(database),
+            product_repository=product_repository,
+            audit_repository=audit_repository,
+            settings=settings,
+            clock=auth_service.clock,
         )
         yield
 
@@ -219,6 +251,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ),
             },
             {
+                "name": "Comunidad · Seguimiento y feed",
+                "description": (
+                    "Seguir/dejar de seguir, feed de seguidos, intereses y "
+                    "recomendaciones (HU-19)."
+                ),
+            },
+            {
                 "name": "Usuarios · Notificaciones",
                 "description": (
                     "Preferencias AUT-10, bandeja con retención AUT-11 y lectura "
@@ -244,6 +283,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {
                 "name": "Catálogo · Control de publicaciones",
                 "description": "Cola de revisión, aprobación y rechazo con evidencia, evento y notificación.",
+            },
+            {
+                "name": "Comercio · Licencias, descargas e historial",
+                "description": (
+                    "Licencias de uso, descargas con URL firmada (COM-08/COM-09) "
+                    "e historial paginado de compras."
+                ),
             },
             {
                 "name": "Root",
@@ -326,6 +372,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     application.include_router(auth_router)
+    application.include_router(community_router)
     application.include_router(admin_auth_parameters_router)
     application.include_router(admin_catalog_parameters_router)
     application.include_router(admin_commerce_parameters_router)
@@ -337,6 +384,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(media_router)
     application.include_router(showcase_router)
     application.include_router(publication_control_router)
+    application.include_router(commerce_router)
 
     @application.get(
         "/",
