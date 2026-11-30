@@ -15,10 +15,16 @@ from app.repository.notifications import notification_repository
 from app.repository.reports import ReportRepository
 from app.services.auth_parameters import AuthParametersService
 from app.services.categories import CategoryService
+from app.services.community import CommunityService
 from app.services.media import MediaService
 from app.services.notifications import NotificationService
 from app.services.products import ProductService
+from app.services.publication_control import PublicationControlService
 from app.services.reports import ReportService
+
+
+def get_community_service(request: Request) -> CommunityService:
+    return request.app.state.community_service
 
 
 def get_auth_parameters_service(request: Request) -> AuthParametersService:
@@ -72,6 +78,10 @@ def get_report_service(request: Request) -> ReportService:
     )
     request.app.state.report_service = service
     return service
+
+
+def get_publication_control_service(request: Request) -> PublicationControlService:
+    return request.app.state.publication_control_service
 
 
 def get_actor(
