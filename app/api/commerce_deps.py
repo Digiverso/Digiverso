@@ -9,7 +9,7 @@ from app.core.config import Settings
 from app.core.security import ActorTokenManager
 from app.domain.actor import Actor
 from app.domain.auth import DomainError
-from app.domain.exceptions import ConsumerRequiredError
+from app.domain.exceptions import ConsumerRequiredError, SalesForbiddenError
 from app.services.commerce import CommerceService
 
 
@@ -67,3 +67,24 @@ def get_commerce_client_ip(
         if primera:
             return primera
     return request.client.host if request.client else "desconocida"
+
+
+def get_producer_actor(
+    request: Request,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    x_actor_id: str | None = Header(default=None, alias="X-Actor-Id"),
+    x_actor_roles: str | None = Header(default=None, alias="X-Actor-Roles"),
+) -> Actor:
+    actor = get_commerce_actor(
+        request,
+        authorization=authorization,
+        x_actor_id=x_actor_id,
+        x_actor_roles=x_actor_roles,
+    )
+    roles = {str(role).strip().lower() for role in actor.roles}
+    if roles.intersection({"productor", "administrador", "commerce.sales.read"}):
+        return actor
+    raise SalesForbiddenError(
+        "No tienes permisos para consultar ventas o liquidaciones.",
+        details={"codigo": "SALES_FORBIDDEN", "actorId": actor.id, "roles": list(actor.roles)},
+    )

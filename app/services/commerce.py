@@ -12,12 +12,15 @@ from app.domain.audit import AuditEvent
 from app.domain.auth import Account
 from app.domain.commerce import (
     ESTADO_PAGADA,
+    EVENTO_ORDER_PAID,
     LICENSE_CONDITIONS,
     Pagination,
     SignedPayload,
     build_signed_token,
+    calculate_sale_amounts,
     normalize_filename,
     object_key_for,
+    payout_eligible,
     validate_pagination,
     verify_signed_token,
 )
@@ -29,6 +32,7 @@ from app.domain.exceptions import (
     PurchaseNotFoundError,
     ProductNotFoundError,
 )
+from app.services.notifications import NotificationPublisher
 from app.repository.audit import SQLiteAuditRepository
 from app.repository.commerce import SQLiteCommerceRepository
 from app.repository.products import SQLiteProductRepository
@@ -46,7 +50,7 @@ class DownloadResult:
 
 
 class CommerceService:
-    """Emite licencias, autoriza descargas y consulta el historial del comprador."""
+    """HU-15 licencias/descargas/historial y HU-16 ventas/liquidaciones."""
 
     def __init__(
         self,
@@ -55,12 +59,14 @@ class CommerceService:
         audit_repository: SQLiteAuditRepository,
         settings: Settings,
         clock: Callable[[], datetime] | None = None,
+        notifier: NotificationPublisher | None = None,
     ) -> None:
         self.repository = repository
         self.product_repository = product_repository
         self.audit_repository = audit_repository
         self.settings = settings
         self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.notifier = notifier
 
     @staticmethod
     def _actor_id(actor: Principal) -> str:
@@ -296,3 +302,175 @@ class CommerceService:
                 (total + paginacion.tamanio_pagina - 1) // paginacion.tamanio_pagina
             ),
         }
+
+    # -------------------------------------------------------------- HU-16
+    def register_sale_from_order_paid(self, payload: dict[str, Any]) -> dict[str, Any]:
+        orden_id = str(payload.get("ordenId") or payload.get("orderId") or "").strip()
+        estado = str(payload.get("estado") or ESTADO_PAGADA).strip().lower()
+        if not orden_id:
+            raise InvalidPurchaseStateError("La orden pagada es inválida.", details={"codigo": "ORDER_NOT_PAID"})
+        if estado != ESTADO_PAGADA:
+            raise InvalidPurchaseStateError(
+                "Solo una orden pagada puede registrar una venta.",
+                details={"codigo": "ORDER_NOT_PAID", "ordenId": orden_id, "estado": estado},
+            )
+
+        product_id = str(payload.get("productId") or payload.get("productoId") or "").strip()
+        monto = int(payload.get("monto") or payload.get("precio") or 0)
+        fecha_raw = payload.get("fecha") or payload.get("paidAt")
+        fecha = self.clock() if not fecha_raw else datetime.fromisoformat(str(fecha_raw).replace("Z", "+00:00"))
+        moneda = str(payload.get("moneda") or self.settings.commerce_currency).upper()
+
+        product = self.product_repository.get(product_id)
+        if product is None:
+            raise ProductNotFoundError("El producto no existe.", details={"id": product_id})
+
+        amounts = calculate_sale_amounts(
+            monto,
+            commission_percentage=self.settings.commerce_commission_percentage,
+            producer_percentage=self.settings.commerce_producer_percentage,
+            moneda=moneda,
+        )
+        sale, created = self.repository.create_sale(
+            {
+                "ordenId": orden_id,
+                "productId": product_id,
+                "productorId": product.autor_id,
+                "producto": product.nombre,
+                "monto": amounts.monto,
+                "comision": amounts.comision,
+                "neto": amounts.neto,
+                "moneda": amounts.moneda,
+                "fecha": fecha.astimezone(timezone.utc).isoformat(),
+            }
+        )
+
+        if created:
+            self.audit_repository.record(
+                AuditEvent(
+                    entidad="venta",
+                    entidad_id=sale["ventaId"],
+                    accion="venta_registrada",
+                    actor_id=product.autor_id,
+                    actor_roles=("productor",),
+                    fecha=self.clock(),
+                    cambios={
+                        "ordenId": sale["ordenId"],
+                        "productId": sale["productId"],
+                        "monto": sale["monto"],
+                        "comision": sale["comision"],
+                        "neto": sale["neto"],
+                        "moneda": sale["moneda"],
+                    },
+                )
+            )
+            if self.notifier is not None:
+                try:
+                    self.notifier.notificar_evento(
+                        cuenta_id=product.autor_id,
+                        tipo="venta_registrada",
+                        contexto={
+                            "producto": sale["producto"],
+                            "monto_neto": sale["neto"],
+                            "fecha": sale["fecha"],
+                            "detalle": f"Monto neto: {sale['neto']} {sale['moneda']}. Fecha: {sale['fecha']}.",
+                        },
+                        clave_idempotencia=f"sale:{sale['ordenId']}:{sale['productorId']}",
+                        nombre=product.autor_nombre or "",
+                    )
+                except Exception:
+                    pass
+        return sale
+
+    def handle_order_paid(self, payload: dict[str, Any] | None = None, **kwargs: Any) -> dict[str, Any]:
+        data = dict(payload or {})
+        data.update(kwargs)
+        return self.register_sale_from_order_paid(data)
+
+    def list_sales(self, actor: Principal, *, pagina: Any = None, tamanio_pagina: Any = None) -> dict[str, Any]:
+        paginacion = validate_pagination(
+            pagina,
+            tamanio_pagina,
+            default_size=self.settings.commerce_default_page_size,
+            max_size=self.settings.commerce_max_page_size,
+        )
+        datos = self.repository.list_sales(
+            self._actor_id(actor), offset=paginacion.offset, limit=paginacion.tamanio_pagina
+        )
+        total = int(datos["total"])
+        return {
+            **datos,
+            "pagina": paginacion.pagina,
+            "tamanioPagina": paginacion.tamanio_pagina,
+            "totalPaginas": (total + paginacion.tamanio_pagina - 1) // paginacion.tamanio_pagina,
+        }
+
+    def list_payouts(self, actor: Principal, *, pagina: Any = None, tamanio_pagina: Any = None) -> dict[str, Any]:
+        paginacion = validate_pagination(
+            pagina,
+            tamanio_pagina,
+            default_size=self.settings.commerce_default_page_size,
+            max_size=self.settings.commerce_max_page_size,
+        )
+        datos = self.repository.list_payouts(
+            self._actor_id(actor), offset=paginacion.offset, limit=paginacion.tamanio_pagina
+        )
+        total = int(datos["total"])
+        return {
+            **datos,
+            "pagina": paginacion.pagina,
+            "tamanioPagina": paginacion.tamanio_pagina,
+            "totalPaginas": (total + paginacion.tamanio_pagina - 1) // paginacion.tamanio_pagina,
+        }
+
+    def generar_liquidaciones(self, *, now: datetime | None = None) -> dict[str, Any]:
+        momento = now or self.clock()
+        cutoff = (momento.astimezone(timezone.utc) - timedelta(days=int(self.settings.commerce_payout_days))).isoformat()
+        generadas: list[dict[str, Any]] = []
+        omitidas: list[dict[str, Any]] = []
+        for producer_id in self.repository.list_producers_with_pending_sales():
+            elegibles = self.repository.eligible_sales_for_payout(producer_id=producer_id, cutoff_iso=cutoff)
+            total = sum(int(s["neto"]) for s in elegibles)
+            if not elegibles:
+                continue
+            if total < int(self.settings.commerce_payout_minimum):
+                omitidas.append(
+                    {
+                        "productorId": producer_id,
+                        "motivo": "MINIMO_NO_ALCANZADO",
+                        "totalElegible": total,
+                        "minimo": int(self.settings.commerce_payout_minimum),
+                    }
+                )
+                continue
+            payout = self.repository.create_payout(
+                producer_id=producer_id,
+                periodo=momento.astimezone(timezone.utc).strftime("%Y-%m"),
+                total=total,
+                moneda=elegibles[0]["moneda"],
+                fecha_generacion=momento.astimezone(timezone.utc).isoformat(),
+                sale_ids=[s["ventaId"] for s in elegibles],
+            )
+            self.audit_repository.record(
+                AuditEvent(
+                    entidad="liquidacion",
+                    entidad_id=payout["payoutId"],
+                    accion="liquidacion_generada",
+                    actor_id=producer_id,
+                    actor_roles=("productor",),
+                    fecha=momento,
+                    cambios={"total": payout["total"], "periodo": payout["periodo"], "ventas": len(elegibles)},
+                )
+            )
+            generadas.append(payout)
+        return {"generadas": generadas, "omitidas": omitidas}
+
+    def exportar_ventas_csv(self, actor: Principal) -> str:
+        datos = self.repository.list_sales(self._actor_id(actor), offset=0, limit=10000)
+        lines = ["ventaId,ordenId,productId,producto,monto,comision,neto,moneda,fecha"]
+        for item in datos["items"]:
+            producto = str(item["producto"]).replace('"', '""')
+            lines.append(
+                f"{item['ventaId']},{item['ordenId']},{item['productId']},\"{producto}\",{item['monto']},{item['comision']},{item['neto']},{item['moneda']},{item['fecha']}"
+            )
+        return "\n".join(lines) + "\n"

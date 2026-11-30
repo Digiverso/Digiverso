@@ -14,6 +14,9 @@ from app.api.dependencies import build_auth_service
 from app.api.errors import register_exception_handlers
 from app.api.v1.admin_auth_parameters import router as admin_auth_parameters_router
 from app.api.v1.admin_catalog_parameters import router as admin_catalog_parameters_router
+from app.api.v1.admin_commerce_parameters import (
+    router as admin_commerce_parameters_router,
+)
 from app.api.v1.admin_users import router as admin_users_router
 from app.api.v1.categories import router as categories_router
 from app.api.v1.commerce import router as commerce_router
@@ -21,17 +24,21 @@ from app.api.v1.media import router as media_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.products import router as products_router
 from app.api.v1.publication_control import router as publication_control_router
+from app.api.v1.reports import control_router as publication_control_reports_router
+from app.api.v1.reports import reports_router
 from app.api.v1.showcase import router as showcase_router
 from app.api.v1.users import router as users_router
 from app.cache.auth_parameters import InMemoryAuthParametersCache
 from app.cache.catalog_parameters import InMemoryCatalogParametersCache
 from app.cache.category_tree import InMemoryCategoryTreeCache
+from app.cache.commerce_parameters import InMemoryCommerceParametersCache
 from app.cache.showcase import InMemoryShowcaseCache
 from app.core.config import Settings, get_settings, settings as default_settings
 from app.core.responses import ApiResponse, ok
 from app.domain.exceptions import CatalogError
 from app.repository.audit import SQLiteAuditRepository
 from app.repository.auth_parameters import SQLiteAuthParameterRepository
+from app.repository.commerce_parameters import SQLiteCommerceParameterRepository
 from app.repository.email_repository import build_notification_sender
 from app.repository.events import InMemoryEventBus
 from app.repository.notifications import notification_repository
@@ -43,15 +50,18 @@ from app.repository.catalog_parameters import SQLiteCatalogParameterRepository
 from app.repository.database import Database
 from app.repository.photo_storage import build_photo_storage
 from app.repository.products import SQLiteProductRepository
+from app.repository.reports import ReportRepository
 from app.services.auth_parameters import AuthParametersService
 from app.services.catalog_parameters import CatalogParametersService
 from app.services.categories import CategoryService
 from app.services.commerce import CommerceService
+from app.services.commerce_parameters import CommerceParametersService
 from app.services.media import MediaService
 from app.services.notifications import NotificationService
 from app.services.products import ProductService
 from app.services.publication_control import PublicationControlService
 from app.services.profile_service import ProfileService
+from app.services.reports import ReportService
 
 # HU-19: se agrupan al final para no solapar las importaciones que añaden
 # otras historias (HU-11/HU-12/HU-13/HU-18) en los mismos bloques.
@@ -71,8 +81,9 @@ API REST de Digiverso con arquitectura de capas.
 - **Roles y permisos**: asignación de roles (AUT-09) y consulta/validación de permisos.
 - **Notificaciones**: preferencias, bandeja, lectura y cola de entrega (AUT-10/AUT-11).
 - **Administración**: consulta y actualización versionada de los parámetros de autenticación.
-- **Catálogo**: árbol de categorías, ciclo de vida de productos, medios del producto, búsqueda/vitrina y control de publicaciones (HU-11).
+- **Catálogo**: árbol de categorías, ciclo de vida de productos, medios del producto, búsqueda/vitrina, control de publicaciones (HU-11) y reportes/sanciones (HU-12).
 - **Comercio**: licencias de uso, descargas con URL firmada e historial de compras (HU-15).
+- **Parámetros de comercio**: consulta y actualización versionada de los parámetros de comisión, pagos y liquidaciones (HU-17).
 - **Root**: estado del servicio.
 
 Todas las respuestas usan el sobre `message`, `data` y `success`.
@@ -103,11 +114,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             cache=InMemoryCatalogParametersCache(),
             settings=settings,
         )
-        # Los consumidores del catálogo releen los parámetros vigentes en cada
-        # operación a través de esta vista de Settings (HU-13). Se reasigna la
-        # variable local para que todos los servicios creados después (incluidos
-        # los de otras historias) reciban la misma vista sin tocar sus líneas.
-        settings = application.state.catalog_parameters_service.settings_view
+        # HU-17: la vista de comercio se encadena con la del catálogo para que
+        # ningún módulo pierda sus parámetros vigentes. Se crea con la vista de
+        # catálogo como base y se reasigna la variable local antes de construir
+        # el resto de servicios.
+        application.state.commerce_parameters_service = CommerceParametersService(
+            repository=SQLiteCommerceParameterRepository(database),
+            audit_repository=SQLiteAuditRepository(database),
+            cache=InMemoryCommerceParametersCache(),
+            settings=application.state.catalog_parameters_service.settings_view,
+        )
+        # Los consumidores del catálogo y de comercio releen los parámetros
+        # vigentes en cada operación a través de esta vista de Settings
+        # (HU-13/HU-17). Se reasigna la variable local para que todos los
+        # servicios creados después reciban la misma vista sin tocar sus líneas.
+        settings = application.state.commerce_parameters_service.settings_view
         application.state.settings = settings
         auth_service = build_auth_service(
             settings,
@@ -160,16 +181,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings=settings,
             showcase_cache=application.state.product_service.showcase_cache,
         )
+        # Bus de eventos y notificador compartidos por HU-11 y HU-12 para que
+        # ``application.state.event_bus`` exponga todos los eventos de dominio.
+        # No se expone como ``notifications_service``: la bandeja construye el
+        # suyo con el reloj de la sesión (HU-05).
+        event_bus = getattr(application.state, "event_bus", None)
+        if event_bus is None:
+            event_bus = InMemoryEventBus()
+            application.state.event_bus = event_bus
         notification_service = NotificationService(
             repo=notification_repository,
             settings=settings,
             clock=auth_service.clock,
             sender=build_notification_sender(settings),
         )
-        # No se expone como ``notifications_service``: el endpoint de bandeja
-        # construye el suyo con el reloj de la sesión (HU-05/HU-11).
-        event_bus = InMemoryEventBus()
-        application.state.event_bus = event_bus
         application.state.publication_control_service = PublicationControlService(
             repository=product_repository,
             audit_repository=audit_repository,
@@ -179,12 +204,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             clock=auth_service.clock,
             showcase_cache=application.state.product_service.showcase_cache,
         )
+        application.state.report_service = ReportService(
+            repository=ReportRepository(database),
+            audit_repository=audit_repository,
+            settings=settings,
+            event_bus=event_bus,
+            product_repository=product_repository,
+            notifier=notification_service,
+            clock=auth_service.clock,
+            showcase_cache=application.state.product_service.showcase_cache,
+        )
+        application.state.sanction_service = application.state.report_service
         application.state.commerce_service = CommerceService(
             repository=SQLiteCommerceRepository(database),
             product_repository=product_repository,
             audit_repository=audit_repository,
             settings=settings,
             clock=auth_service.clock,
+            notifier=notification_service,
+        )
+        event_bus.subscribe(
+            "order.paid", application.state.commerce_service.handle_order_paid
         )
         yield
 
@@ -211,6 +251,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "description": (
                     "Consulta, validación, versionamiento e historial de los parámetros "
                     "CAT-xx. Solo administradores con permiso explícito."
+                ),
+            },
+            {
+                "name": "Administración · Parámetros de comercio",
+                "description": (
+                    "Consulta, validación, versionamiento e historial de los parámetros "
+                    "COM-xx. Solo administradores con permiso explícito."
                 ),
             },
             {
@@ -255,6 +302,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {
                 "name": "Catálogo · Búsqueda y vitrina",
                 "description": "Búsqueda, filtros, vitrina por categoría y detalle público.",
+            },
+            {
+                "name": "Catálogo · Reportes",
+                "description": (
+                    "Reportes de contenido (CAT-14) y sanciones (CAT-15/CAT-16) "
+                    "con evidencia, auditoría y notificación a las partes."
+                ),
             },
             {
                 "name": "Catálogo · Control de publicaciones",
@@ -311,6 +365,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             (
                 "/api/v1/auth",
                 "/api/v1/admin/auth/",
+                "/api/v1/admin/commerce/parameters",
                 "/api/v1/admin/users",
                 "/api/v1/users",
             )
@@ -350,6 +405,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(community_router)
     application.include_router(admin_auth_parameters_router)
     application.include_router(admin_catalog_parameters_router)
+    application.include_router(admin_commerce_parameters_router)
     application.include_router(admin_users_router)
     application.include_router(users_router)
     application.include_router(notifications_router)
@@ -357,6 +413,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(products_router)
     application.include_router(media_router)
     application.include_router(showcase_router)
+    application.include_router(reports_router)
+    application.include_router(publication_control_reports_router)
     application.include_router(publication_control_router)
     application.include_router(commerce_router)
 
