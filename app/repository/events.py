@@ -1,8 +1,14 @@
-"""Bus de eventos en memoria compartido por los módulos de comunidad."""
+"""Bus de eventos en memoria compartido por catálogo, comercio y comunidad.
+
+Se mantiene en memoria, igual que la bandeja de notificaciones (HU-05):
+los suscriptores pueden consultar los eventos emitidos y las pruebas pueden
+verificar ``product.reviewed`` (HU-11) o ``review.created`` (HU-18) sin
+depender de un broker externo.
+"""
 
 from __future__ import annotations
 
-from threading import RLock
+import threading
 from typing import Any, Mapping
 
 
@@ -14,7 +20,7 @@ class InMemoryEventBus:
     """
 
     def __init__(self) -> None:
-        self._lock = RLock()
+        self._lock = threading.RLock()
         self._eventos: list[dict[str, Any]] = []
 
     def publish(self, topic: str, payload: Mapping[str, Any]) -> None:
@@ -26,7 +32,9 @@ class InMemoryEventBus:
             if topic is None:
                 return [dict(evento) for evento in self._eventos]
             return [
-                dict(evento)
-                for evento in self._eventos
-                if evento["topic"] == topic
+                dict(evento) for evento in self._eventos if evento["topic"] == topic
             ]
+
+    def reset(self) -> None:
+        with self._lock:
+            self._eventos.clear()

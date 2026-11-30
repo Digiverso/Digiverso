@@ -10,9 +10,15 @@ from app.domain.actor import ADMIN_ROLE, Actor
 from app.domain.exceptions import ForbiddenError
 from app.services.auth_parameters import AuthParametersService
 from app.services.categories import CategoryService
+from app.services.community import CommunityService
 from app.services.media import MediaService
 from app.services.products import ProductService
+from app.services.publication_control import PublicationControlService
 from app.services.reviews import ReviewService
+
+
+def get_community_service(request: Request) -> CommunityService:
+    return request.app.state.community_service
 
 
 def get_auth_parameters_service(request: Request) -> AuthParametersService:
@@ -33,6 +39,10 @@ def get_media_service(request: Request) -> MediaService:
 
 def get_review_service(request: Request) -> ReviewService:
     return request.app.state.review_service
+
+
+def get_publication_control_service(request: Request) -> PublicationControlService:
+    return request.app.state.publication_control_service
 
 
 def get_actor(
