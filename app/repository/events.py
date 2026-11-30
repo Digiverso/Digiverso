@@ -1,8 +1,9 @@
 """Bus de eventos en memoria para los eventos de dominio del catálogo.
 
-Se mantiene en memoria, igual que la bandeja de notificaciones (HU-05):
-los suscriptores pueden consultar los eventos emitidos y las pruebas pueden
-verificar ``product.reviewed`` sin depender de un broker externo.
+Se mantiene en memoria, igual que la bandeja de notificaciones (HU-05), para
+que los suscriptores y las pruebas puedan verificar los eventos de revisión
+(HU-11, ``product.reviewed``) y de reportes/sanciones (HU-12) sin depender de
+un broker externo.
 """
 
 from __future__ import annotations

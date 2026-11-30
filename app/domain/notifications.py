@@ -37,6 +37,11 @@ class NotificationType(StrEnum):
     CUENTA_BLOQUEADA = "cuenta_bloqueada"
     ROL_ASIGNADO = "rol_asignado"
     LOGIN_SOSPECHOSO = "login_sospechoso"
+    # HU-12: reportes y sanciones se comunican con lenguaje claro y motivo.
+    REPORTE_RECIBIDO = "reporte_recibido"
+    REPORTE_RESUELTO = "reporte_resuelto"
+    SANCION_APLICADA = "sancion_aplicada"
+    # HU-16: las ventas registradas también se notifican al vendedor.
     VENTA_REGISTRADA = "venta_registrada"
 
 
@@ -74,6 +79,9 @@ MENSAJES_BASE: dict[NotificationType, str] = {
     NotificationType.CUENTA_BLOQUEADA: "Tu cuenta fue bloqueada temporalmente.",
     NotificationType.ROL_ASIGNADO: "Se actualizó el rol de tu cuenta.",
     NotificationType.LOGIN_SOSPECHOSO: "Detectamos un acceso inusual a tu cuenta.",
+    NotificationType.REPORTE_RECIBIDO: "Recibimos tu reporte y lo enviamos a revisión.",
+    NotificationType.REPORTE_RESUELTO: "Tu reporte fue resuelto.",
+    NotificationType.SANCION_APLICADA: "Se aplicó una sanción a tu cuenta o contenido.",
     NotificationType.VENTA_REGISTRADA: "Registraste una nueva venta.",
 }
 
@@ -150,8 +158,8 @@ class NotificationTemplate:
             if clave in {"nombre", "detalle", "producto", "monto_neto", "fecha"}
         }
         mensaje = base.format(**seguro) if seguro else base
-        # HU-11: las decisiones de revisión incluyen la decisión, el motivo
-        # CAT-14 y la observación en el texto de la notificación.
+        # HU-11/HU-12: las decisiones incluyen la decisión, el motivo CAT-14
+        # y la observación en el texto de la notificación.
         detalle = seguro.get("detalle", "").strip()
         if detalle:
             mensaje = f"{mensaje} {detalle}"
