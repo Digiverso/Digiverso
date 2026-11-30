@@ -167,6 +167,7 @@ class SalesForbiddenError(ForbiddenError):
     code = "SALES_FORBIDDEN"
 
 
+
 class LicenseNotFoundError(CatalogError):
     status_code = 404
     code = "LICENSE_NOT_FOUND"

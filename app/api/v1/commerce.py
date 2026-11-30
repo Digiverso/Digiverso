@@ -43,7 +43,7 @@ _ERROR_RESPONSES = {
     summary="Consultar licencia (FUN-45 / PRC-45)",
     description=(
         "Devuelve estado y condiciones de una licencia propia. Las condiciones "
-        "son uso personal, sin ediciÃ³n ni reventa."
+        "son uso personal, sin edición ni reventa."
     ),
     responses=_ERROR_RESPONSES,
 )
@@ -92,14 +92,14 @@ def download_product(
     summary="Consultar historial de compras (FUN-47 / PRC-47)",
     description=(
         "Historial del comprador autenticado con compras, licencias y estados; "
-        "paginado y ordenado por fecha (mÃ¡s reciente primero)."
+        "paginado y ordenado por fecha (más reciente primero)."
     ),
     responses=_ERROR_RESPONSES,
 )
 def purchase_history(
-    pagina: str | None = Query(default=None, description="PÃ¡gina, desde 1."),
+    pagina: str | None = Query(default=None, description="Página, desde 1."),
     tamanio_pagina: str | None = Query(
-        default=None, alias="tamanioPagina", description="Elementos por pÃ¡gina."
+        default=None, alias="tamanioPagina", description="Elementos por página."
     ),
     actor: Actor = Depends(get_commerce_actor),
     service: CommerceService = Depends(get_commerce_service),
@@ -118,7 +118,7 @@ def purchase_history(
     summary="Acceder a una URL firmada de descarga",
     description=(
         "Valida la firma HMAC y el vencimiento COM-08 antes de redirigir al "
-        "objeto de S3. Una URL expirada responde 410 y una firma invÃ¡lida 403."
+        "objeto de S3. Una URL expirada responde 410 y una firma inválida 403."
     ),
     responses=_ERROR_RESPONSES,
 )
