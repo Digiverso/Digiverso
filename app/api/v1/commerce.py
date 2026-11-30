@@ -1,4 +1,4 @@
-"""Endpoints de HU-15: licencia, descarga e historial de compras."""
+"""Endpoints de Comercio: HU-15 licencias/descargas/historial y HU-16 ventas/liquidaciones."""
 
 from __future__ import annotations
 
@@ -9,11 +9,14 @@ from app.api.commerce_deps import (
     get_commerce_actor,
     get_commerce_client_ip,
     get_commerce_service,
+    get_producer_actor,
 )
 from app.api.commerce_schemas import (
     DownloadData,
     HistoryData,
     LicenseData,
+    PayoutsData,
+    SalesData,
 )
 from app.core.responses import ApiResponse, ok
 from app.domain.actor import Actor
@@ -26,10 +29,10 @@ router = APIRouter(
 
 _ERROR_RESPONSES = {
     400: {"description": "Paginación inválida."},
-    401: {"description": "Se requiere comprador autenticado."},
+    401: {"description": "Se requiere actor autenticado."},
     403: {"description": "Sin licencia activa, límite agotado o recurso ajeno."},
     404: {"description": "La licencia o la compra no existe."},
-    409: {"description": "La licencia solo se emite para una orden pagada."},
+    409: {"description": "La operación requiere una orden pagada."},
     410: {"description": "La URL firmada expiró."},
 }
 
@@ -127,3 +130,40 @@ def resolve_signed_download(
     return RedirectResponse(
         service.storage_url(payload.object_key), status_code=307
     )
+
+@router.get(
+    "/producer/sales",
+    response_model=ApiResponse[SalesData],
+    summary="Consultar ventas del productor (FUN-50 / PRC-50)",
+    description="Lista ventas, comisiones y neto acumulado del productor autenticado.",
+    responses=_ERROR_RESPONSES,
+)
+def producer_sales(
+    pagina: str | None = Query(default=None, description="Página, desde 1."),
+    tamanio_pagina: str | None = Query(
+        default=None, alias="tamanioPagina", description="Elementos por página."
+    ),
+    actor: Actor = Depends(get_producer_actor),
+    service: CommerceService = Depends(get_commerce_service),
+) -> ApiResponse[SalesData]:
+    datos = service.list_sales(actor, pagina=pagina, tamanio_pagina=tamanio_pagina)
+    return ok("Ventas consultadas correctamente.", SalesData(**datos))
+
+
+@router.get(
+    "/producer/payouts",
+    response_model=ApiResponse[PayoutsData],
+    summary="Consultar liquidaciones del productor (FUN-51 / PRC-51)",
+    description="Lista liquidaciones y estados del productor autenticado.",
+    responses=_ERROR_RESPONSES,
+)
+def producer_payouts(
+    pagina: str | None = Query(default=None, description="Página, desde 1."),
+    tamanio_pagina: str | None = Query(
+        default=None, alias="tamanioPagina", description="Elementos por página."
+    ),
+    actor: Actor = Depends(get_producer_actor),
+    service: CommerceService = Depends(get_commerce_service),
+) -> ApiResponse[PayoutsData]:
+    datos = service.list_payouts(actor, pagina=pagina, tamanio_pagina=tamanio_pagina)
+    return ok("Liquidaciones consultadas correctamente.", PayoutsData(**datos))
