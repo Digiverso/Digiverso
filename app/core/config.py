@@ -155,7 +155,6 @@ class Settings:
 
     # Comercio (HU-15).
     commerce_download_url_minutes: int = 300  # COM-08
-    commerce_max_downloads: int = 10  # COM-09
     commerce_s3_bucket: str = ""
     commerce_s3_region: str = "us-east-1"
     commerce_s3_endpoint: str = ""
@@ -204,7 +203,6 @@ class Settings:
     # valor normativo en el repositorio: se fijan aquí y se sobreescriben desde .env.
     commerce_commission_percentage: int = 15  # COM-01
     commerce_producer_percentage: int = 85  # COM-02
-    commerce_currency: str = "COP"  # COM-03
     commerce_payout_days: int = 15  # COM-10
     commerce_payout_minimum: int = 50000  # COM-11
 
@@ -317,7 +315,6 @@ def load_settings() -> Settings:
         catalog_max_page_size=int(value("CATALOG_MAX_PAGE_SIZE", "100")),
         actor_token_ttl_seconds=int(value("ACTOR_TOKEN_TTL_SECONDS", "3600")),
         commerce_download_url_minutes=int(value("COM_08_DOWNLOAD_URL_MINUTES", "300")),
-        commerce_max_downloads=int(value("COM_09_MAX_DOWNLOADS", "10")),
         commerce_s3_bucket=value("COMMERCE_S3_BUCKET", ""),
         commerce_s3_region=value("COMMERCE_S3_REGION", "us-east-1"),
         commerce_s3_endpoint=value("COMMERCE_S3_ENDPOINT", ""),
@@ -364,7 +361,6 @@ def load_settings() -> Settings:
         commerce_max_page_size=int(value("COMMERCE_MAX_PAGE_SIZE", "100")),
         commerce_commission_percentage=int(value("COM_01_COMMISSION_PERCENTAGE", "15")),
         commerce_producer_percentage=int(value("COM_02_PRODUCER_PERCENTAGE", "85")),
-        commerce_currency=value("COM_03_CURRENCY", "COP").strip().upper(),
         commerce_payout_days=int(value("COM_10_PAYOUT_DAYS", "15")),
         commerce_payout_minimum=int(value("COM_11_PAYOUT_MINIMUM", "50000")),
     )

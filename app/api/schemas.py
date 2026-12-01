@@ -238,9 +238,12 @@ class MediaUploadResponse(BaseModel):
     url: str
     orden: int
     estado: str
+    total_medios: int = Field(alias="totalMedios")
 
     @classmethod
-    def from_medio(cls, producto_id: str, medio: Medio) -> MediaUploadResponse:
+    def from_medio(
+        cls, producto_id: str, medio: Medio, *, total_medios: int
+    ) -> MediaUploadResponse:
         return cls(
             id=medio.id,
             producto_id=producto_id,
@@ -248,6 +251,7 @@ class MediaUploadResponse(BaseModel):
             url=medio.url,
             orden=medio.orden,
             estado=medio.estado,
+            total_medios=total_medios,
         )
 
 
@@ -598,9 +602,7 @@ class ReportData(BaseModel):
     evidencia: Any
     estado: str
     fecha: datetime
-    tipo_contenido: str | None = Field(
-        default=None, alias="tipoContenido", exclude=True
-    )
+    tipo_contenido: str | None = Field(default=None, alias="tipoContenido")
     resolucion: ResolucionData | None = None
     decision: str | None = None
     sancion: str | None = None
