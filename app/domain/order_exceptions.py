@@ -5,60 +5,60 @@ from __future__ import annotations
 from app.domain.exceptions import CatalogError
 
 
-class CommerceError(CatalogError):
-    code = "COMMERCE_ERROR"
+class OrderError(CatalogError):
+    code = "ORDER_ERROR"
 
 
-class ConsumerRequiredError(CommerceError):
+class OrderConsumerRequiredError(OrderError):
     status_code = 401
     code = "CONSUMER_REQUIRED"
 
 
-class ProductUnavailableError(CommerceError):
+class ProductUnavailableError(OrderError):
     status_code = 409
     code = "PRODUCT_NOT_AVAILABLE"
 
 
-class DuplicateOrderError(CommerceError):
+class DuplicateOrderError(OrderError):
     status_code = 409
     code = "ORDER_DUPLICATE"
 
 
-class PendingOrderError(CommerceError):
+class PendingOrderError(OrderError):
     status_code = 409
     code = "ORDER_PENDING"
 
 
-class OrderNotFoundError(CommerceError):
+class OrderNotFoundError(OrderError):
     status_code = 404
     code = "ORDER_NOT_FOUND"
 
 
-class OrderExpiredError(CommerceError):
+class OrderExpiredError(OrderError):
     status_code = 409
     code = "ORDER_EXPIRED"
 
 
-class OrderNotPayableError(CommerceError):
+class OrderNotPayableError(OrderError):
     status_code = 409
     code = "ORDER_NOT_PAYABLE"
 
 
-class OrderNotCancellableError(CommerceError):
+class OrderNotCancellableError(OrderError):
     status_code = 409
     code = "ORDER_NOT_CANCELLABLE"
 
 
-class IdempotencyKeyError(CommerceError):
+class IdempotencyKeyError(OrderError):
     status_code = 400
     code = "IDEMPOTENCY_KEY_REQUIRED"
 
 
-class IdempotencyConflictError(CommerceError):
+class IdempotencyConflictError(OrderError):
     status_code = 409
     code = "IDEMPOTENCY_CONFLICT"
 
 
-class InvalidWebhookError(CommerceError):
+class InvalidWebhookError(OrderError):
     status_code = 400
     code = "WEBHOOK_INVALID"

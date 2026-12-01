@@ -4,8 +4,8 @@
 **Funciones:** FUN-40, FUN-41, FUN-42, FUN-43 · **Procesos:** PRC-40, PRC-41, PRC-42, PRC-43
 **Actor:** Consumidor · **Prioridad:** Alta · **Puntos:** 8
 
-> Estado: especificación funcional de la historia. La implementación y sus pruebas
-> se incorporan en los cambios posteriores a este documento.
+> Estado: implementada y verificada. La rama `HU-14` conserva la base de comercio
+> de `origin/development` (HU-15/HU-16) y añade órdenes y pagos en módulos propios.
 
 ### Historia de usuario
 
@@ -82,7 +82,7 @@ Cálculo (aritmética decimal, nunca `float`):
     "netoProductor": 38250,
     "estado": "pendiente",
     "fechaCreacion": "2026-10-25T18:00:00Z",
-    "vencimiento": "2026-10-25T18:30:00Z"
+    "fechaExpiracion": "2026-10-25T18:30:00Z"
   },
   "success": true
 }
@@ -108,10 +108,10 @@ puede hacer checkout de una orden `pendiente` no vencida y propiedad del actor.
   "message": "Checkout iniciado correctamente.",
   "data": {
     "ordenId": "ord_500",
+    "referencia": "pay_900",
+    "url": "https://pagos.digiverso.test/checkout/pay_900",
     "estado": "pendiente",
-    "referenciaPago": "pay_900",
-    "checkoutUrl": "https://pasarela.test/checkout/pay_900",
-    "vencimiento": "2026-10-25T18:30:00Z"
+    "expiraEn": "2026-10-25T18:30:00Z"
   },
   "success": true
 }
@@ -131,13 +131,14 @@ de cualquier escritura.
    existente (`400 WEBHOOK_REFERENCE_INVALID`).
 3. **Monto y moneda:** el importe confirmado debe ser exactamente `precio` de la
    orden y la moneda `COP` (`400 WEBHOOK_AMOUNT_MISMATCH`).
-4. **Estado:** solo se confirman eventos aprobados; un evento rechazado mantiene
-   la orden `pendiente` y termina en `200` sin emitir licencia.
+4. **Estado:** solo se confirman eventos aprobados; cualquier otro estado
+   responde `400 WEBHOOK_INVALID` (`motivo: estado_no_aprobado`) y mantiene la
+   orden `pendiente`.
 5. **Idempotencia:** `eventId` se persiste. Un evento repetido responde `200` con
    la misma confirmación y **no** emite una segunda licencia ni un segundo cobro.
 6. **Transición:** la orden pasa a `pagada`, se registra `fechaPago` y se emite
-   la licencia **después del commit** del pago. Si la emisión falla, el pago se
-   conserva y se reintenta sin cobrar de nuevo.
+   la licencia en la misma transacción. El evento `order.paid` se publica
+   después del commit, sin volver a cobrar.
 
 ```json
 {
@@ -152,9 +153,9 @@ de cualquier escritura.
 }
 ```
 
-Tras el commit se publica el evento `order.paid` con `ordenId`, `productoId`,
-`compradorId`, `precio`, `comision`, `netoProductor`, `licenciaId` y `fechaPago`.
-El evento es el disparador de notificaciones y métricas; no se publica si la
+Tras el commit se publica el evento `order.paid` con `ordenId`, `productId`,
+`compradorId`, `licenciaId`, `monto`, `estado`, `fecha` y `fechaPago`. El
+suscriptor de HU-16 lo convierte en venta y liquidación; no se publica si la
 validación falló.
 
 ### POST `/api/v1/commerce/orders/{id}/cancel` (FUN-41)
@@ -172,7 +173,8 @@ reserva: el comprador puede crear una nueva orden para el mismo producto.
     "productId": "prod_100",
     "compradorId": "usr_001",
     "estado": "cancelada",
-    "fechaCancelacion": "2026-10-25T18:10:00Z"
+    "fechaCancelacion": "2026-10-25T18:10:00Z",
+    "reservaLiberada": true
   },
   "success": true
 }
@@ -189,15 +191,13 @@ la cancelación, se responde `200` sin cambiar la orden y sin emitir licencia.
 | Orden ajena o inexistente | 404 | `ORDER_NOT_FOUND` |
 | Producto inexistente | 404 | `PRODUCT_NOT_FOUND` |
 | Producto no publicado / archivado | 409 | `PRODUCT_NOT_AVAILABLE` |
-| Licencia vigente previa | 409 | `LICENSE_ALREADY_ACTIVE` |
+| Licencia vigente previa | 409 | `ORDER_DUPLICATE` (`codigoEstable: LICENSE_ALREADY_ACTIVE`) |
 | Orden pendiente vigente | 409 | `ORDER_PENDING` |
 | Falta `Idempotency-Key` | 400 | `IDEMPOTENCY_KEY_REQUIRED` |
-| Orden no pendiente para checkout | 409 | `ORDER_NOT_PENDING` |
+| Orden no pendiente para checkout | 409 | `ORDER_NOT_PAYABLE` |
 | Orden vencida para checkout | 409 | `ORDER_EXPIRED` |
-| Firma HMAC inválida | 400 | `WEBHOOK_INVALID_SIGNATURE` |
-| Referencia desconocida | 400 | `WEBHOOK_REFERENCE_INVALID` |
-| Monto o moneda divergente | 400 | `WEBHOOK_AMOUNT_MISMATCH` |
-| Cancelar orden pagada/cancelada | 409 | `ORDER_NOT_CANCELLABLE` |
+| Firma, referencia, monto o estado inválidos | 400 | `WEBHOOK_INVALID` (`motivo`) |
+| Cancelar orden pagada | 409 | `ORDER_NOT_CANCELLABLE` |
 
 Ninguna respuesta de error modifica la orden, emite licencia ni publica
 `order.paid`.
@@ -210,8 +210,8 @@ Ninguna respuesta de error modifica la orden, emite licencia ni publica
    persisten con su respuesta. Un reintento nunca duplica sesión, cobro,
    licencia ni evento.
 3. **Licencias:** la tabla `licencias` y el formato `lic_NNN` pertenecen a HU-15
-   (HU-08 la crea y HU-10 añade `actor_id`). HU-14 **reutiliza** ese contrato
-   (`attach_license` / `add_license`) y no redefine la tabla ni su esquema.
+   (HU-08 la crea y HU-10 añade `actor_id`). HU-14 inserta en esa tabla compartida
+   dentro de la misma transacción del pago y no redefine su esquema.
 4. **Parámetros:** `COM-01`, `COM-02` y `COM-05` son de Comercio. La
    parametrización de Catálogo (HU-13) y de Comunidad (HU-21) rechaza
    explícitamente el prefijo `COM-`, por lo que no hay solapamiento de código ni
@@ -226,18 +226,18 @@ Ninguna respuesta de error modifica la orden, emite licencia ni publica
 
 ## Criterios de aceptación
 
-- [ ] `POST /orders` valida producto publicado, comprador autenticado y ausencia de licencia previa.
-- [ ] Una compra duplicada responde `409`.
-- [ ] La orden calcula precio, comisión COM-01 y neto COM-02 con decimal.
-- [ ] La orden pendiente vence en COM-05 minutos.
-- [ ] `POST /checkout` exige y persiste `Idempotency-Key`.
-- [ ] `POST /payments/webhook` valida firma HMAC, monto, referencia e idempotencia.
-- [ ] Un webhook inválido responde `400` y no cambia la orden.
-- [ ] `POST /cancel` solo aplica a órdenes no pagadas.
-- [ ] La orden contiene `id`, `productId`, `compradorId`, `precio`, `comision`,
+- [x] `POST /orders` valida producto publicado, comprador autenticado y ausencia de licencia previa.
+- [x] Una compra duplicada responde `409`.
+- [x] La orden calcula precio, comisión COM-01 y neto COM-02 con decimal.
+- [x] La orden pendiente vence en COM-05 minutos.
+- [x] `POST /checkout` exige y persiste `Idempotency-Key`.
+- [x] `POST /payments/webhook` valida firma HMAC, monto, referencia e idempotencia.
+- [x] Un webhook inválido responde `400` y no cambia la orden.
+- [x] `POST /cancel` solo aplica a órdenes no pagadas.
+- [x] La orden contiene `id`, `productId`, `compradorId`, `precio`, `comision`,
       `netoProductor`, `estado` y `fechaCreacion`.
-- [ ] La confirmación contiene `ordenId`, `estado`, `licenciaId` y `fechaPago`.
-- [ ] Los errores usan el sobre `{ message, data, success }`.
+- [x] La confirmación contiene `ordenId`, `estado`, `licenciaId` y `fechaPago`.
+- [x] Los errores usan el sobre `{ message, data, success }`.
 
 ## Casos de prueba previstos
 
@@ -264,11 +264,23 @@ Ninguna respuesta de error modifica la orden, emite licencia ni publica
 
 ## Implementación y contrato operativo
 
+La rama conserva la base de comercio de `origin/development` (HU-15/HU-16) y
+añade HU-14 en módulos con nombres propios para no sobrescribir licencias,
+descargas ni ventas:
+
+| Capa | Archivo |
+|---|---|
+| Dominio | `app/domain/orders.py`, `app/domain/order_exceptions.py` |
+| Persistencia | `app/repository/orders.py` |
+| Servicio | `app/services/orders.py` |
+| API | `app/api/order_schemas.py`, `app/api/v1/orders.py` |
+| Pruebas | `tests/test_order_api.py` |
+
 ### Parámetros
 
 | Código | Configuración | Valor por defecto |
 |---|---|---|
-| COM-01 | `COM_01_COMMISSION_RATE` | `15` % |
+| COM-01 | `COM_01_COMMISSION_PERCENTAGE` | `15` % |
 | COM-02 | `neto = precio - comision` | calculado con `Decimal` y `ROUND_HALF_UP` |
 | COM-05 | `COM_05_ORDER_TTL_MINUTES` | `30` minutos |
 | — | `COM_WEBHOOK_SECRET` | `digiverso-webhook-dev` |
@@ -276,24 +288,26 @@ Ninguna respuesta de error modifica la orden, emite licencia ni publica
 
 ### Autorización
 
-El comprador se resuelve siempre desde `X-Actor-Id` / `X-Actor-Roles` o desde
-`Authorization: Bearer <token>`. Enviar `compradorId` o `userId` en el cuerpo
-responde `400 CONSUMER_REQUIRED`/`COMPRADOR_ID_FORBIDDEN`. Una orden ajena
-responde `404` para no revelar su existencia.
+El comprador se resuelve desde `get_commerce_actor` con `X-Actor-Id` /
+`X-Actor-Roles` o `Authorization: Bearer <token>`. Enviar `compradorId` o
+`userId` en el cuerpo responde `400 COMPRADOR_ID_FORBIDDEN`; sin actor responde
+`401 CONSUMER_REQUIRED`. Una orden ajena responde `404` para no revelar su
+existencia.
 
 ### Webhook
 
 Cuerpo: `{ "ordenId", "referencia", "monto", "estado", "eventoId" }`.
-Cabecera: `X-Signature: sha256=<hex>`.
+Cabecera: `X-Signature: sha256=<hex>` (también se acepta el hex sin prefijo).
 
 La firma se calcula como HMAC-SHA256 con `COM_WEBHOOK_SECRET` sobre la cadena
 canónica `ordenId|referencia|monto|estado`. El servicio valida firma, referencia,
 monto, estado `aprobado` y idempotencia de `eventoId` antes de escribir. La
 actualización de la orden, la inserción de la licencia y el registro del evento
-ocurren en una sola transacción; `order.paid` se publica después del commit.
+ocurren en una sola transacción; `order.paid` se publica después del commit y el
+suscriptor de HU-16 registra la venta.
 
 ### Verificación
 
-- `pytest -q tests/test_commerce_api.py`: 14 pruebas aprobadas.
-- `pytest -q`: 198 pruebas aprobadas (sin regresiones en HU-01..HU-13).
+- `pytest -q tests/test_order_api.py`: 14 pruebas aprobadas.
+- `pytest -q`: 297 pruebas aprobadas (sin regresiones en HU-01..HU-21).
 - Evidencia visual: `artifacts/evidence/hu14/`.

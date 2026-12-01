@@ -179,6 +179,9 @@ class Settings:
     commerce_currency: str = "COP"  # COM-03
     commerce_payout_days: int = 15  # COM-10
     commerce_payout_minimum: int = 50000  # COM-11
+    commerce_order_ttl_minutes: int = 30
+    commerce_webhook_secret: str = "digiverso-webhook-dev"
+    commerce_gateway_url_base: str = "https://pagos.digiverso.test/checkout"
 
     @property
     def media_max_read_bytes(self) -> int:
@@ -312,6 +315,11 @@ def load_settings() -> Settings:
         commerce_currency=value("COM_03_CURRENCY", "COP").strip().upper(),
         commerce_payout_days=int(value("COM_10_PAYOUT_DAYS", "15")),
         commerce_payout_minimum=int(value("COM_11_PAYOUT_MINIMUM", "50000")),
+        commerce_order_ttl_minutes=int(value("COM_05_ORDER_TTL_MINUTES", "30")),
+        commerce_webhook_secret=value("COM_WEBHOOK_SECRET", "digiverso-webhook-dev"),
+        commerce_gateway_url_base=value(
+            "COM_GATEWAY_URL_BASE", "https://pagos.digiverso.test/checkout"
+        ),
     )
 
 
