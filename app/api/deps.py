@@ -115,10 +115,6 @@ def get_moderation_service(request: Request) -> ModerationService:
     return service
 
 
-def get_review_service(request: Request) -> ReviewService:
-    return request.app.state.review_service
-
-
 def get_publication_control_service(request: Request) -> PublicationControlService:
     return request.app.state.publication_control_service
 

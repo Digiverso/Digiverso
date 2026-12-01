@@ -457,61 +457,6 @@ class UserPermissionsData(BaseModel):
     recursos: list[str]
 
 
-# ------------------------------------------------------------ HU-18 (COMU-01/04)
-class ReviewCreateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
-
-    calificacion: int
-    texto: str
-
-
-class ReviewItem(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    id: str
-    product_id: str = Field(alias="productId")
-    user_id: str = Field(alias="userId")
-    calificacion: int
-    texto: str
-    fecha: datetime
-
-    @classmethod
-    def from_review(cls, review: Review) -> ReviewItem:
-        return cls(
-            id=review.id,
-            product_id=review.product_id,
-            user_id=review.user_id,
-            calificacion=review.calificacion,
-            texto=review.texto,
-            fecha=review.fecha,
-        )
-
-
-class ReviewPage(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    items: list[ReviewItem]
-    total: int
-    pagina: int
-    tamanio_pagina: int = Field(alias="tamanioPagina")
-
-
-class RatingData(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    promedio: float
-    total: int
-    distribucion: dict[int, int]
-
-    @classmethod
-    def from_rating(cls, rating: Rating) -> RatingData:
-        return cls(
-            promedio=rating.promedio,
-            total=rating.total,
-            distribucion=rating.distribucion,
-        )
-
-
 # ------------------------------------------------------------ HU-05 (SUB-06)
 class NotificationPreferencesRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")

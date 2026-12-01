@@ -374,6 +374,9 @@ def client(
         test_client.app.state.notifications_service.clock = service.clock
         commerce_service.notifier = test_client.app.state.notifications_service
         test_client.app.state.review_service = review_service
+        # El servicio inyectado publica en el bus del mismo estado de la app
+        # para que las pruebas puedan inspeccionar ``review.created``.
+        review_service.event_bus = test_client.app.state.event_bus
         test_client.app.state.profile_service = ProfileService(
             repo=auth_repository,
             settings=category_settings,

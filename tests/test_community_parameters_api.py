@@ -5,11 +5,6 @@ Fixture propia: no modifica ``tests/conftest.py``, compartido con otras HU.
 
 from __future__ import annotations
 
-<<<<<<< HEAD
-import html
-import json
-=======
->>>>>>> origin/development
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
@@ -30,28 +25,6 @@ SCOPE_HEADERS = {
 }
 
 
-<<<<<<< HEAD
-def _capture(page, filename: str, data: object) -> None:
-    directory = (
-        Path(__file__).resolve().parents[1] / "artifacts" / "evidence" / "hu21"
-    )
-    directory.mkdir(parents=True, exist_ok=True)
-    safe_data = html.escape(json.dumps(data, ensure_ascii=False, indent=2))
-    page.set_content(
-        "<!doctype html><html lang='es'><meta charset='utf-8'>"
-        "<title>HU-21 - evidencia Playwright</title>"
-        "<style>body{font:16px Segoe UI,sans-serif;background:#f4f6fb;color:#17233c;"
-        "margin:40px}main{max-width:950px;margin:auto;background:white;padding:28px;"
-        "border-radius:12px;box-shadow:0 6px 24px #17233c22}h1{font-size:24px}"
-        "pre{white-space:pre-wrap;background:#f4f6fb;padding:18px;border-radius:8px}"
-        "</style><main><h1>HU-21 · Parámetros de comunidad</h1>"
-        f"<pre>{safe_data}</pre></main></html>"
-    )
-    page.screenshot(path=str(directory / filename), full_page=True)
-
-
-=======
->>>>>>> origin/development
 @pytest.fixture()
 def community_client(tmp_path: Path) -> Iterator[TestClient]:
     settings = Settings(
@@ -110,64 +83,6 @@ def test_consulta_devuelve_version_vigencia_y_validaciones(
     assert por_codigo["COMU-07"]["dependencias"]
 
 
-<<<<<<< HEAD
-def test_evidencia_playwright_actualizacion_historial_y_validacion(
-    community_client: TestClient, page
-) -> None:
-    consulta = _get(community_client)
-    actualizacion = _put(
-        community_client,
-        {
-            "parametros": {"COMU-02": 1200, "COMU-05": 300},
-            "motivo": "Evidencia HU-21",
-        },
-    )
-    historial = _get(community_client, "/history")
-    rechazo = _put(community_client, {"parametros": {"COMU-01": 0}})
-
-    assert consulta.status_code == 200
-    assert actualizacion.status_code == 200
-    assert historial.status_code == 200
-    assert rechazo.status_code == 400
-    assert historial.json()["data"]["versionActual"] == 2
-    assert rechazo.json()["data"]["codigo"] == "COMMUNITY_PARAMETER_INVALID"
-
-    _capture(
-        page,
-        "HU21_parametros_historial_y_validacion.png",
-        {
-            "consultaInicial": {
-                "status": consulta.status_code,
-                "version": consulta.json()["data"]["version"],
-                "COMU-02": consulta.json()["data"]["parametros"]["COMU-02"],
-                "COMU-05": consulta.json()["data"]["parametros"]["COMU-05"],
-            },
-            "actualizacion": {
-                "status": actualizacion.status_code,
-                "version": actualizacion.json()["data"]["version"],
-                "COMU-02": actualizacion.json()["data"]["parametros"]["COMU-02"],
-                "COMU-05": actualizacion.json()["data"]["parametros"]["COMU-05"],
-                "motivo": actualizacion.json()["data"]["motivo"],
-            },
-            "historial": {
-                "status": historial.status_code,
-                "versionActual": historial.json()["data"]["versionActual"],
-                "total": historial.json()["data"]["total"],
-                "versiones": [
-                    item["version"] for item in historial.json()["data"]["versiones"]
-                ],
-            },
-            "valorRechazado": {
-                "status": rechazo.status_code,
-                "codigo": rechazo.json()["data"]["codigo"],
-                "errores": rechazo.json()["data"]["errores"],
-            },
-        },
-    )
-
-
-=======
->>>>>>> origin/development
 # Caso 2: actualización válida ----------------------------------------------
 def test_actualizacion_valida_crea_version_y_auditoria(
     community_client: TestClient,

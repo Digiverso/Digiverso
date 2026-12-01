@@ -297,26 +297,6 @@ class InvalidPaginationError(CatalogError):
 
 
 # ------------------------------------------------------------------ HU-18
-class InvalidRatingError(CatalogError):
-    status_code = 400
-    code = "REVIEW_RATING_INVALID"
-
-
-class InvalidReviewTextError(CatalogError):
-    status_code = 400
-    code = "REVIEW_TEXT_INVALID"
-
-
-class PurchaseRequiredError(CatalogError):
-    status_code = 403
-    code = "REVIEW_PURCHASE_REQUIRED"
-
-
-class DuplicateReviewError(CatalogError):
-    status_code = 409
-    code = "REVIEW_DUPLICATE"
-
-
-class ReviewNotFoundError(CatalogError):
+class ReviewNotFoundError(ReviewError):
     status_code = 404
     code = "REVIEW_NOT_FOUND"

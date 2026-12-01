@@ -6,12 +6,8 @@ import csv
 import io
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-<<<<<<< HEAD
 from pathlib import Path
-from typing import Any, Callable
-=======
 from typing import Any, Callable, Protocol
->>>>>>> origin/development
 
 from app.core.config import Settings
 from app.domain.actor import Actor
@@ -192,6 +188,11 @@ class CommerceService:
 
     def has_verified_purchase(self, product_id: str, buyer_id: str) -> bool:
         return self.repository.active_license_for(product_id, buyer_id) is not None
+
+    def tiene_compra(self, product_id: str, user_id: str) -> bool:
+        """Contrato ``PurchaseGateway`` que consumen las reseñas (HU-18)."""
+
+        return self.has_verified_purchase(product_id, user_id)
 
     # -------------------------------------------------------------- FUN-44
     def register_paid_purchase(
@@ -721,7 +722,6 @@ class CommerceService:
                     item["fecha"],
                 ]
             )
-<<<<<<< HEAD
         return output.getvalue()
 
     def exportar_liquidaciones_csv(self, actor: Principal) -> str:
@@ -746,8 +746,6 @@ class CommerceService:
                 ]
             )
         return output.getvalue()
-=======
-        return "\n".join(lines) + "\n"
 
 
 # ------------------------------------------------------------------ HU-18
@@ -771,4 +769,3 @@ class LicensePurchaseGateway:
 
     def tiene_compra(self, product_id: str, user_id: str) -> bool:
         return self.product_repository.active_license_for(product_id, user_id) is not None
->>>>>>> origin/development
