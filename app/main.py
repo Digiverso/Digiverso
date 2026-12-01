@@ -23,6 +23,7 @@ from app.api.v1.categories import router as categories_router
 from app.api.v1.commerce import router as commerce_router
 from app.api.v1.media import router as media_router
 from app.api.v1.notifications import router as notifications_router
+from app.api.v1.orders import router as orders_router
 from app.api.v1.products import router as products_router
 from app.api.v1.publication_control import router as publication_control_router
 from app.api.v1.reports import control_router as publication_control_reports_router
@@ -44,6 +45,7 @@ from app.repository.commerce_parameters import SQLiteCommerceParameterRepository
 from app.repository.email_repository import build_notification_sender
 from app.repository.events import InMemoryEventBus
 from app.repository.notifications import notification_repository
+from app.repository.orders import SQLiteOrderRepository
 from app.repository.categories import SQLiteCategoryRepository
 from app.repository.auth_repository import auth_repository
 from app.repository.commerce import SQLiteCommerceRepository
@@ -65,6 +67,7 @@ from app.services.community_parameters import (
 )
 from app.services.media import MediaService
 from app.services.notifications import NotificationService
+from app.services.orders import OrderService
 from app.services.products import ProductService
 from app.services.publication_control import PublicationControlService
 from app.services.profile_service import ProfileService
@@ -89,7 +92,7 @@ API REST de Digiverso con arquitectura de capas.
 - **Notificaciones**: preferencias, bandeja, lectura y cola de entrega (AUT-10/AUT-11).
 - **Administración**: consulta y actualización versionada de los parámetros de autenticación.
 - **Catálogo**: árbol de categorías, ciclo de vida de productos, medios del producto, búsqueda/vitrina, control de publicaciones (HU-11) y reportes/sanciones (HU-12).
-- **Comercio**: licencias de uso, descargas con URL firmada e historial de compras (HU-15).
+- **Comercio**: órdenes y pagos (HU-14), licencias de uso, descargas con URL firmada e historial de compras (HU-15).
 - **Parámetros de comercio**: consulta y actualización versionada de los parámetros de comisión, pagos y liquidaciones (HU-17).
 - **Root**: estado del servicio.
 
@@ -241,6 +244,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         event_bus.subscribe(
             "order.paid", application.state.commerce_service.handle_order_paid
         )
+        application.state.order_service = OrderService(
+            repository=SQLiteOrderRepository(database),
+            product_repository=product_repository,
+            audit_repository=audit_repository,
+            event_bus=event_bus,
+            settings=settings,
+            clock=auth_service.clock,
+        )
         # HU-21: los servicios de comunidad pueden crearse en otras ramas; si
         # están presentes, sus ajustes y cachés se enlazan aquí sin importarlos.
         bind_community_consumers(
@@ -349,6 +360,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ),
             },
             {
+                "name": "Comercio · Órdenes y pagos (HU-14)",
+                "description": (
+                    "Creación de órdenes, checkout idempotente, confirmación de pago "
+                    "con firma HMAC y cancelación de órdenes pendientes."
+                ),
+            },
+            {
                 "name": "Root",
                 "description": "Información básica del servicio.",
             },
@@ -446,6 +464,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(publication_control_reports_router)
     application.include_router(publication_control_router)
     application.include_router(commerce_router)
+    application.include_router(orders_router)
 
     @application.get(
         "/",
