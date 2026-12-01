@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
@@ -152,6 +153,30 @@ class Settings:
     catalog_max_page_size: int = 100
     actor_token_ttl_seconds: int = 3600
 
+    # Comercio (HU-15).
+    commerce_download_url_minutes: int = 300  # COM-08
+    commerce_max_downloads: int = 10  # COM-09
+    commerce_s3_bucket: str = ""
+    commerce_s3_region: str = "us-east-1"
+    commerce_s3_endpoint: str = ""
+
+    # Comercio: comisiones y liquidaciones (HU-16).
+    commerce_commission_rate: Decimal = Decimal("0.15")  # COM-01
+    commerce_producer_rate: Decimal = Decimal("0.85")  # COM-02
+    commerce_currency: str = "COP"  # COM-03
+    commerce_payout_delay_days: int = 7  # COM-10
+    commerce_minimum_payout: int = 200000  # COM-11
+
+    # Comunidad: reseñas y calificaciones (HU-18).
+    community_rating_min: int = 1  # COMU-01
+    community_rating_max: int = 5  # COMU-01
+    community_text_min_length: int = 10  # COMU-02
+    community_text_max_length: int = 1000  # COMU-02
+    community_unique_review: bool = True  # COMU-03
+    community_require_purchase: bool = True  # COMU-04
+    community_default_page_size: int = 20
+    community_max_page_size: int = 100
+
     # Catálogo (HU-09). CAT-05/06/07/08/10 no tenían valores numéricos en el
     # repositorio: se fijan aquí y se sobreescriben desde .env.
     media_image_formats: tuple[str, ...] = ("jpg", "png", "webp")  # CAT-05
@@ -270,6 +295,30 @@ def load_settings() -> Settings:
         catalog_default_page_size=int(value("CATALOG_DEFAULT_PAGE_SIZE", "20")),
         catalog_max_page_size=int(value("CATALOG_MAX_PAGE_SIZE", "100")),
         actor_token_ttl_seconds=int(value("ACTOR_TOKEN_TTL_SECONDS", "3600")),
+        commerce_download_url_minutes=int(value("COM_08_DOWNLOAD_URL_MINUTES", "300")),
+        commerce_max_downloads=int(value("COM_09_MAX_DOWNLOADS", "10")),
+        commerce_s3_bucket=value("COMMERCE_S3_BUCKET", ""),
+        commerce_s3_region=value("COMMERCE_S3_REGION", "us-east-1"),
+        commerce_s3_endpoint=value("COMMERCE_S3_ENDPOINT", ""),
+        commerce_commission_rate=(
+            Decimal(value("COM_01_COMMISSION_PERCENT", "15")) / Decimal("100")
+        ),
+        commerce_producer_rate=(
+            Decimal(value("COM_02_PRODUCER_PERCENT", "85")) / Decimal("100")
+        ),
+        commerce_currency=value("COM_03_CURRENCY", "COP").strip().upper(),
+        commerce_payout_delay_days=int(value("COM_10_PAYOUT_DELAY_DAYS", "7")),
+        commerce_minimum_payout=int(value("COM_11_MINIMUM_PAYOUT", "200000")),
+        community_rating_min=int(value("COMU_01_MIN_RATING", "1")),
+        community_rating_max=int(value("COMU_01_MAX_RATING", "5")),
+        community_text_min_length=int(value("COMU_02_MIN_LENGTH", "10")),
+        community_text_max_length=int(value("COMU_02_MAX_LENGTH", "1000")),
+        community_unique_review=_as_bool(value("COMU_03_UNIQUE_REVIEW", "true")),
+        community_require_purchase=_as_bool(
+            value("COMU_04_REQUIRE_PURCHASE", "true")
+        ),
+        community_default_page_size=int(value("COMMUNITY_DEFAULT_PAGE_SIZE", "20")),
+        community_max_page_size=int(value("COMMUNITY_MAX_PAGE_SIZE", "100")),
         media_image_formats=_as_tuple(value("CAT_05_IMAGE_FORMATS", "jpg,png,webp")),
         media_video_formats=_as_tuple(value("CAT_07_VIDEO_FORMATS", "mp4,mov,webm")),
         media_max_image_bytes=int(value("CAT_06_MAX_IMAGE_BYTES", str(10 * 1024 * 1024))),

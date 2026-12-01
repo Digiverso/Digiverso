@@ -35,6 +35,7 @@ class NotificationType(StrEnum):
     SANCION_APLICADA = "sancion_aplicada"
     NUEVO_SEGUIDOR = "nuevo_seguidor"
     NUEVA_RESENA = "nueva_resena"
+    NUEVA_VENTA = "nueva_venta"
     PASSWORD_RESET = "password_reset"
     CUENTA_BLOQUEADA = "cuenta_bloqueada"
     ROL_ASIGNADO = "rol_asignado"
@@ -74,6 +75,7 @@ MENSAJES_BASE: dict[NotificationType, str] = {
     NotificationType.SANCION_APLICADA: "Se aplicó una sanción. {detalle}",
     NotificationType.NUEVO_SEGUIDOR: "Tienes un nuevo seguidor.",
     NotificationType.NUEVA_RESENA: "Recibiste una nueva reseña.",
+    NotificationType.NUEVA_VENTA: "Nueva venta: {detalle}",
     NotificationType.PASSWORD_RESET: "Tu contraseña fue restablecida.",
     NotificationType.CUENTA_BLOQUEADA: "Tu cuenta fue bloqueada temporalmente.",
     NotificationType.ROL_ASIGNADO: "Se actualizó el rol de tu cuenta.",

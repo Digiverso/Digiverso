@@ -136,3 +136,65 @@ class AuthParameterVersionNotFoundError(CatalogError):
 class InvalidCatalogQueryError(CatalogError):
     status_code = 422
     code = "CATALOG_QUERY_INVALID"
+
+
+# ------------------------------------------------------------------ HU-15
+class CommerceNotFoundError(CatalogError):
+    status_code = 404
+    code = "COMMERCE_NOT_FOUND"
+
+
+class CommerceForbiddenError(CatalogError):
+    status_code = 403
+    code = "COMMERCE_FORBIDDEN"
+
+
+class DownloadExpiredError(CatalogError):
+    status_code = 410
+    code = "DOWNLOAD_EXPIRED"
+
+
+class CommerceConflictError(CatalogError):
+    status_code = 409
+    code = "COMMERCE_CONFLICT"
+
+
+class InvalidCommerceParameterError(CatalogError):
+    status_code = 400
+    code = "COMMERCE_PARAMETER_INVALID"
+
+
+class CommerceParametersForbiddenError(CatalogError):
+    status_code = 403
+    code = "COMMERCE_PARAMETERS_FORBIDDEN"
+
+
+class CommerceParameterVersionNotFoundError(CatalogError):
+    status_code = 404
+    code = "COMMERCE_PARAMETER_VERSION_NOT_FOUND"
+
+
+# ------------------------------------------------------------------ HU-18
+class InvalidRatingError(CatalogError):
+    status_code = 400
+    code = "REVIEW_RATING_INVALID"
+
+
+class InvalidReviewTextError(CatalogError):
+    status_code = 400
+    code = "REVIEW_TEXT_INVALID"
+
+
+class PurchaseRequiredError(CatalogError):
+    status_code = 403
+    code = "REVIEW_PURCHASE_REQUIRED"
+
+
+class DuplicateReviewError(CatalogError):
+    status_code = 409
+    code = "REVIEW_DUPLICATE"
+
+
+class ReviewNotFoundError(CatalogError):
+    status_code = 404
+    code = "REVIEW_NOT_FOUND"

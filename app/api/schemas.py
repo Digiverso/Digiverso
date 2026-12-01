@@ -10,8 +10,13 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from app.domain.auth import Role
 from app.domain.auth_parameters import AUTH_MODULO, AuthParameterVersion
 from app.domain.category import Category
+from app.domain.commerce_parameters import (
+    COMMERCE_MODULE,
+    CommerceParameterVersion,
+)
 from app.domain.product import MEDIO_ELIMINADO, Medio, Product
 from app.domain.reporting import Report, Sanction
+from app.domain.reviews import Rating, Review
 
 
 class CategoryNode(BaseModel):
@@ -229,6 +234,125 @@ ProductResponse.model_rebuild()
 ProductTransition.model_rebuild()
 
 
+# ------------------------------------------------------------ HU-15 (SUB-17/18/19)
+class LicenseResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    producto_id: str = Field(alias="productoId")
+    comprador_id: str = Field(alias="compradorId")
+    estado: str
+    condiciones: str
+    fecha_emision: datetime = Field(alias="fechaEmision")
+
+
+class DownloadResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    url: str
+    expira_en: datetime = Field(alias="expiraEn")
+    nombre_archivo: str = Field(alias="nombreArchivo")
+
+
+class PurchaseLicenseSummary(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    estado: str
+    condiciones: str
+    fecha_emision: datetime = Field(alias="fechaEmision")
+
+
+class PurchaseHistoryItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    comprador_id: str = Field(alias="compradorId")
+    producto_id: str = Field(alias="productoId")
+    estado: str
+    precio: int
+    moneda: str
+    nombre_archivo: str = Field(alias="nombreArchivo")
+    descargas: int
+    fecha_compra: datetime = Field(alias="fechaCompra")
+    licencia: PurchaseLicenseSummary | None = None
+
+
+class PurchaseHistoryPage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    items: list[PurchaseHistoryItem]
+    total: int
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+
+
+LicenseResponse.model_rebuild()
+DownloadResponse.model_rebuild()
+PurchaseHistoryItem.model_rebuild()
+PurchaseHistoryPage.model_rebuild()
+
+# ------------------------------------------------------------ HU-16 (SUB-20)
+class ProducerSaleItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    venta_id: str = Field(alias="ventaId")
+    orden_id: str = Field(alias="ordenId")
+    productor_id: str = Field(alias="productorId")
+    producto_id: str = Field(alias="productoId")
+    producto: str
+    monto: int
+    comision: int
+    neto: int
+    moneda: str
+    fecha: datetime
+    liquidacion_id: str | None = Field(default=None, alias="liquidacionId")
+
+
+class ProducerSalesPage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    items: list[ProducerSaleItem]
+    total: int
+    total_monto: int = Field(alias="totalMonto")
+    total_comision: int = Field(alias="totalComision")
+    total_neto: int = Field(alias="totalNeto")
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+
+
+class PayoutPeriod(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    desde: datetime
+    hasta: datetime
+
+
+class ProducerPayoutItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    payout_id: str = Field(alias="payoutId")
+    periodo: PayoutPeriod
+    total: int
+    moneda: str
+    estado: str
+    creada_en: datetime = Field(alias="creadaEn")
+
+
+class ProducerPayoutsPage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    items: list[ProducerPayoutItem]
+    total: int
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+
+
+ProducerSalesPage.model_rebuild()
+ProducerPayoutItem.model_rebuild()
+ProducerPayoutsPage.model_rebuild()
+
+
 # ------------------------------------------------------------ HU-09 (SUB-10)
 class MediaUploadResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -365,6 +489,141 @@ class AuthParametersUpdateRequest(BaseModel):
     modulo: str = AUTH_MODULO
     parametros: dict[str, Any]
     motivo: str | None = None
+
+
+class CommerceParameterDetail(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    codigo: str
+    nombre: str
+    descripcion: str
+    modulo: str = COMMERCE_MODULE
+    valor: int | str
+    tipo: str
+    validacion: dict[str, Any]
+
+
+class CommerceParametersData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    version: int
+    vigente_desde: datetime = Field(alias="vigenteDesde")
+    modulo: str = COMMERCE_MODULE
+    parametros: dict[str, int | str]
+    definiciones: list[CommerceParameterDetail]
+    actualizado_por: str | None = Field(default=None, alias="actualizadoPor")
+    motivo: str = ""
+
+    @classmethod
+    def from_version(
+        cls,
+        version: CommerceParameterVersion,
+        definiciones: list[CommerceParameterDetail],
+    ) -> CommerceParametersData:
+        return cls(
+            version=version.version,
+            vigente_desde=version.vigente_desde,
+            parametros=dict(version.valores),
+            definiciones=definiciones,
+            actualizado_por=version.actor_id or None,
+            motivo=version.motivo,
+        )
+
+
+class CommerceParameterVersionItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    version: int
+    vigente_desde: datetime = Field(alias="vigenteDesde")
+    modulo: str = COMMERCE_MODULE
+    parametros: dict[str, int | str]
+    anteriores: dict[str, int | str]
+    actor_id: str = Field(alias="actorId")
+    actor_roles: list[str] = Field(alias="actorRoles")
+    motivo: str = ""
+    actual: bool = False
+
+    @classmethod
+    def from_version(
+        cls, version: CommerceParameterVersion, *, actual: bool = False
+    ) -> CommerceParameterVersionItem:
+        return cls(
+            version=version.version,
+            vigente_desde=version.vigente_desde,
+            parametros=dict(version.valores),
+            anteriores=dict(version.anteriores),
+            actor_id=version.actor_id,
+            actor_roles=list(version.actor_roles),
+            motivo=version.motivo,
+            actual=actual,
+        )
+
+
+class CommerceParametersHistoryData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    version_actual: int = Field(alias="versionActual")
+    total: int
+    versiones: list[CommerceParameterVersionItem]
+
+
+class CommerceParametersUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    parametros: dict[str, Any]
+    motivo: str | None = None
+
+
+class ReviewCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    calificacion: Any
+    texto: Any
+
+
+class ReviewItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    product_id: str = Field(alias="productId")
+    user_id: str = Field(alias="userId")
+    calificacion: int
+    texto: str
+    fecha: datetime
+
+    @classmethod
+    def from_review(cls, review: Review) -> ReviewItem:
+        return cls(
+            id=review.id,
+            product_id=review.product_id,
+            user_id=review.user_id,
+            calificacion=review.calificacion,
+            texto=review.texto,
+            fecha=review.fecha,
+        )
+
+
+class ReviewPage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    items: list[ReviewItem]
+    total: int
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+
+
+class RatingData(BaseModel):
+    promedio: float
+    total: int
+    distribucion: dict[int, int]
+
+    @classmethod
+    def from_rating(cls, rating: Rating) -> RatingData:
+        return cls(
+            promedio=rating.promedio,
+            total=rating.total,
+            distribucion=dict(rating.distribucion),
+        )
 
 
 # ------------------------------------------------------------ HU-10 (SUB-11/12)

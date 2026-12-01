@@ -60,18 +60,104 @@ CREATE INDEX IF NOT EXISTS idx_productos_categoria ON productos(categoria_id);
 CREATE INDEX IF NOT EXISTS idx_productos_precio ON productos(precio);
 CREATE INDEX IF NOT EXISTS idx_productos_edades ON productos(edad_minima, edad_maxima);
 
+CREATE TABLE IF NOT EXISTS compras (
+    id              TEXT PRIMARY KEY,
+    comprador_id    TEXT NOT NULL,
+    producto_id     TEXT NOT NULL REFERENCES productos(id) ON DELETE RESTRICT,
+    productor_id    TEXT NOT NULL,
+    producto_nombre TEXT NOT NULL,
+    estado_pago     TEXT NOT NULL CHECK (estado_pago IN ('pendiente', 'pagada', 'fallida')),
+    precio          INTEGER NOT NULL,
+    moneda          TEXT NOT NULL,
+    nombre_archivo  TEXT NOT NULL,
+    archivo_path    TEXT,
+    descargas       INTEGER NOT NULL DEFAULT 0 CHECK (descargas >= 0),
+    fecha_compra    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_compras_comprador_fecha
+    ON compras(comprador_id, fecha_compra DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS liquidaciones (
+    id            TEXT PRIMARY KEY,
+    productor_id  TEXT NOT NULL,
+    periodo_desde TEXT NOT NULL,
+    periodo_hasta TEXT NOT NULL,
+    total         INTEGER NOT NULL CHECK (total >= 0),
+    moneda        TEXT NOT NULL,
+    estado        TEXT NOT NULL CHECK (estado IN ('pendiente', 'pagada', 'fallida')),
+    creada_en     TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_liquidaciones_productor_fecha
+    ON liquidaciones(productor_id, creada_en DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS ventas (
+    id             TEXT PRIMARY KEY,
+    orden_id       TEXT NOT NULL UNIQUE REFERENCES compras(id) ON DELETE RESTRICT,
+    productor_id   TEXT NOT NULL,
+    producto_id    TEXT NOT NULL REFERENCES productos(id) ON DELETE RESTRICT,
+    producto       TEXT NOT NULL,
+    monto          INTEGER NOT NULL CHECK (monto >= 0),
+    comision       INTEGER NOT NULL CHECK (comision >= 0),
+    neto           INTEGER NOT NULL CHECK (neto >= 0),
+    moneda         TEXT NOT NULL,
+    fecha          TEXT NOT NULL,
+    liquidacion_id TEXT REFERENCES liquidaciones(id) ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS idx_ventas_productor_fecha
+    ON ventas(productor_id, fecha DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_ventas_liquidacion
+    ON ventas(liquidacion_id);
+
+CREATE TRIGGER IF NOT EXISTS trg_ventas_inmutables
+BEFORE UPDATE OF orden_id, productor_id, producto_id, producto, monto, comision, neto, moneda, fecha
+ON ventas
+BEGIN
+    SELECT RAISE(ABORT, 'Los movimientos de venta son inmutables.');
+END;
+
+CREATE TABLE IF NOT EXISTS auditoria_comercio (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    entidad     TEXT NOT NULL,
+    entidad_id  TEXT NOT NULL,
+    accion      TEXT NOT NULL,
+    actor_id    TEXT NOT NULL,
+    fecha       TEXT NOT NULL,
+    detalles    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_auditoria_comercio_entidad
+    ON auditoria_comercio(entidad, entidad_id, fecha);
+
 -- Las licencias pertenecen a HU-15; HU-08 garantiza que archivar no las altera
 -- y HU-10 añade ``actor_id`` para resolver la licencia del visitante autenticado.
 CREATE TABLE IF NOT EXISTS licencias (
     id          TEXT PRIMARY KEY,
     producto_id TEXT NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
+    compra_id   TEXT REFERENCES compras(id) ON DELETE RESTRICT,
     actor_id    TEXT NOT NULL DEFAULT '',
     tipo        TEXT NOT NULL,
+    condiciones TEXT NOT NULL DEFAULT 'Uso personal, sin edición ni reventa',
     vigente     INTEGER NOT NULL DEFAULT 1 CHECK (vigente IN (0, 1)),
     creado_en   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_licencias_producto ON licencias(producto_id);
+
+CREATE TABLE IF NOT EXISTS auditoria_descargas (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    compra_id    TEXT NOT NULL REFERENCES compras(id) ON DELETE RESTRICT,
+    licencia_id  TEXT NOT NULL REFERENCES licencias(id) ON DELETE RESTRICT,
+    producto_id  TEXT NOT NULL REFERENCES productos(id) ON DELETE RESTRICT,
+    actor_id     TEXT NOT NULL,
+    ip            TEXT NOT NULL,
+    fecha         TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_auditoria_descargas_compra
+    ON auditoria_descargas(compra_id, fecha);
 
 CREATE TABLE IF NOT EXISTS audit_log (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -140,6 +226,35 @@ CREATE TABLE IF NOT EXISTS auth_parameter_versions (
 
 CREATE INDEX IF NOT EXISTS idx_auth_parameter_versions_modulo
     ON auth_parameter_versions(modulo, version DESC);
+
+-- Parámetros comerciales (HU-17), aislados de las versiones AUT.
+CREATE TABLE IF NOT EXISTS commerce_parameter_versions (
+    version        INTEGER PRIMARY KEY,
+    vigente_desde  TEXT NOT NULL,
+    modulo         TEXT NOT NULL CHECK (modulo = 'comercio'),
+    actor_id       TEXT NOT NULL,
+    actor_roles    TEXT NOT NULL,
+    motivo         TEXT NOT NULL DEFAULT '',
+    anteriores     TEXT NOT NULL DEFAULT '{}',
+    valores        TEXT NOT NULL
+);
+
+-- Reseñas visibles de productos (HU-18). La unicidad por usuario/producto es
+-- configurable por COMU-03 y se aplica transaccionalmente en el repositorio.
+CREATE TABLE IF NOT EXISTS reviews (
+    id             TEXT PRIMARY KEY,
+    producto_id    TEXT NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
+    usuario_id     TEXT NOT NULL,
+    calificacion   INTEGER NOT NULL CHECK (calificacion BETWEEN 1 AND 5),
+    texto          TEXT NOT NULL,
+    fecha          TEXT NOT NULL,
+    visible        INTEGER NOT NULL DEFAULT 1 CHECK (visible IN (0, 1))
+);
+
+CREATE INDEX IF NOT EXISTS idx_reviews_producto_visibilidad_fecha
+    ON reviews(producto_id, visible, fecha DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_reviews_usuario_producto
+    ON reviews(usuario_id, producto_id);
 """
 
 
@@ -193,9 +308,45 @@ class Database:
                 connection.execute(
                     "ALTER TABLE licencias ADD COLUMN actor_id TEXT NOT NULL DEFAULT ''"
                 )
+            if "compra_id" not in licencias_columns:
+                connection.execute(
+                    "ALTER TABLE licencias ADD COLUMN compra_id TEXT REFERENCES compras(id)"
+                )
+            if "condiciones" not in licencias_columns:
+                connection.execute(
+                    "ALTER TABLE licencias ADD COLUMN condiciones TEXT NOT NULL "
+                    "DEFAULT 'Uso personal, sin edición ni reventa'"
+                )
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_licencias_actor "
                 "ON licencias(producto_id, actor_id, vigente)"
+            )
+            connection.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_licencias_compra "
+                "ON licencias(compra_id) WHERE compra_id IS NOT NULL"
+            )
+            purchase_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(compras)")
+            }
+            for column, definition in (
+                ("productor_id", "TEXT NOT NULL DEFAULT ''"),
+                ("producto_nombre", "TEXT NOT NULL DEFAULT ''"),
+            ):
+                if column not in purchase_columns:
+                    connection.execute(
+                        f"ALTER TABLE compras ADD COLUMN {column} {definition}"
+                    )
+            connection.execute(
+                """
+                UPDATE compras
+                SET productor_id = (
+                        SELECT autor_id FROM productos WHERE productos.id = compras.producto_id
+                    ),
+                    producto_nombre = (
+                        SELECT nombre FROM productos WHERE productos.id = compras.producto_id
+                    )
+                WHERE productor_id = '' OR producto_nombre = ''
+                """
             )
             # Estos índices dependen de columnas añadidas arriba, por lo que no
             # pueden formar parte del ``executescript`` inicial.
