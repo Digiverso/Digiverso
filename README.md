@@ -5,8 +5,10 @@ API del marketplace Digiverso. Incluye los módulos **Autenticación**
 y parametrización HU-06/FUN-16), **Catálogo · Categorías**
 (HU-07, FUN-17 a FUN-20), **Catálogo · Productos** (HU-08, FUN-21 a FUN-25),
 **Catálogo · Medios del producto** (HU-09, FUN-26 y FUN-27),
-**Catálogo · Búsqueda, vitrina y detalle** (HU-10, FUN-28 a FUN-31) y
-**Catálogo · Control de publicaciones** (HU-11, FUN-32 a FUN-34 y FUN-38).
+**Catálogo · Búsqueda, vitrina y detalle** (HU-10, FUN-28 a FUN-31),
+**Catálogo · Control de publicaciones** (HU-11, FUN-32 a FUN-34 y FUN-38),
+**Catálogo · Reportes y sanciones** (HU-12, FUN-35 a FUN-37) y
+**Comercio · Licencia, descarga e historial** (HU-15, FUN-44 a FUN-47).
 
 ## Instalación y ejecución
 
@@ -56,6 +58,9 @@ Los canales y tipos se validan contra AUT-10; la bandeja aplica retención AUT-1
 (30 días por defecto). Las notificaciones críticas de seguridad no se silencian.
 Documentación funcional:
 [`docs/HU-05_notificaciones_y_preferencias.md`](docs/HU-05_notificaciones_y_preferencias.md).
+Las interacciones de comunidad (HU-20/FUN-63) usan la misma bandeja y se
+consultan en `GET /api/v1/users/me/notifications/comunidad`; ver
+[`docs/HU-20_notificaciones_de_comunidad.md`](docs/HU-20_notificaciones_de_comunidad.md).
 
 ## Endpoints de parámetros de autenticación
 
@@ -69,6 +74,19 @@ Documentación funcional:
 Requieren rol `administrador` o el alcance `admin.auth.parameters.write`.
 Documentación funcional:
 [`docs/HU-06_parametrizacion_de_autenticacion.md`](docs/HU-06_parametrizacion_de_autenticacion.md).
+
+## Endpoints de parámetros de comunidad
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/api/v1/admin/community/parameters` | Parámetros vigentes, versión y validaciones (200) |
+| `PUT` | `/api/v1/admin/community/parameters` | Validar y guardar una nueva versión (200/400/403) |
+| `GET` | `/api/v1/admin/community/parameters/history` | Historial de versiones inmutables (200) |
+| `GET` | `/api/v1/admin/community/parameters/history/{version}` | Detalle de una versión (200/404) |
+
+Requieren rol `administrador` o el alcance `admin.community.parameters.write`.
+Documentación funcional:
+[`docs/HU-21_parametrizacion_de_comunidad.md`](docs/HU-21_parametrizacion_de_comunidad.md).
 
 ## Endpoints de categorías
 
@@ -118,6 +136,21 @@ Documentación funcional:
 Documentación funcional:
 [`docs/HU-10_busqueda_filtros_vitrina_y_detalle.md`](docs/HU-10_busqueda_filtros_vitrina_y_detalle.md).
 
+## Endpoints de reportes y sanciones
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/v1/catalog/reports` | Reportar producto, reseña o usuario con motivo CAT-14 y evidencia (201/400/409) |
+| `GET` | `/api/v1/catalog/publication-control/reports` | Cola de reportes con filtros (200/403) |
+| `GET` | `/api/v1/catalog/publication-control/reports/{id}` | Detalle del reporte (200/403/404) |
+| `PATCH` | `/api/v1/catalog/publication-control/reports/{id}` | Desestimar o sancionar (200/400/403/404/409) |
+| `POST` | `/api/v1/catalog/publication-control/sanctions` | Aplicar sanción CAT-15 con días CAT-16 (201/400/403) |
+| `GET` | `/api/v1/catalog/publication-control/sanctions` | Historial de sanciones (200/403) |
+
+La evidencia se almacena con acceso restringido y la identidad del reportante no
+se expone en las respuestas. Las decisiones se auditan y notifican a las partes.
+Documentación funcional:
+[`docs/HU-12_reportes_y_sanciones.md`](docs/HU-12_reportes_y_sanciones.md).
 ## Endpoints de control de publicaciones
 
 | Método | Ruta | Descripción |
@@ -131,4 +164,33 @@ Cada decisión queda auditada con evidencia y publica el evento `product.reviewe
 además de notificar al productor (FUN-38). Documentación funcional:
 [`docs/HU-11_control_de_publicaciones.md`](docs/HU-11_control_de_publicaciones.md).
 
+## Endpoints de licencias, descargas e historial
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/api/v1/commerce/licenses/{id}` | Consultar licencia propia (200/401/403/404) |
+| `GET` | `/api/v1/commerce/purchases/{id}/download` | Autorizar descarga con licencia activa (200/403/404) |
+| `GET` | `/api/v1/commerce/purchases?pagina=&tamanioPagina=` | Historial paginado y ordenado por fecha (200/400/401) |
+| `GET` | `/api/v1/commerce/downloads/{token}` | Validar URL firmada y redirigir a S3 (307/403/410) |
+
+Requieren comprador autenticado con `Authorization: Bearer <token>` o las
+cabeceras `X-Actor-Id` / `X-Actor-Roles` (401 si no hay actor). La URL firmada
+vence en COM-08 minutos (`COM_08_DOWNLOAD_TTL_MINUTES`, 10 por defecto) y el
+límite de descargas es COM-09 (`COM_09_MAX_DOWNLOADS`, 3 por defecto). Las
+descargas se auditan con usuario, producto e IP. Documentación funcional:
+[`docs/HU-15_licencia_descarga_e_historial.md`](docs/HU-15_licencia_descarga_e_historial.md).
+
 Todas las respuestas usan el sobre `{ "message", "data", "success" }`.
+
+## Comunidad · Seguimiento y feed
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/v1/community/users/{id}/follow` | Seguir usuario (201/400/404/409) |
+| `DELETE` | `/api/v1/community/users/{id}/follow` | Dejar de seguir usuario y actualizar contadores (200/404) |
+| `GET` | `/api/v1/community/feed/following` | Feed paginado de seguidos (200/422) |
+| `PUT` | `/api/v1/community/me/interests` | Configurar intereses (200/400/409) |
+| `GET` | `/api/v1/community/feed/recommended` | Recomendar publicados, sin comprados ni propios (200) |
+
+Documentación funcional:
+[`docs/HU-19_seguimiento_feed_intereses_y_recomendaciones.md`](docs/HU-19_seguimiento_feed_intereses_y_recomendaciones.md).

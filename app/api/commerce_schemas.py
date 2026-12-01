@@ -1,93 +1,118 @@
-"""Esquemas HTTP de órdenes y pagos (HU-14)."""
+"""Esquemas de respuesta de Comercio (HU-15)."""
 
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.domain.commerce import ESTADO_PAGADA
 
-
-class CreateOrderRequest(BaseModel):
-    model_config = ConfigDict(
-        extra="ignore",
-        populate_by_name=True,
-        json_schema_extra={"example": {"productId": "prod_001"}},
-    )
-
-    productId: str = Field(min_length=1, description="Identificador del producto")
-    compradorId: str | None = Field(
-        default=None, description="Se ignora; el comprador surge del actor autenticado"
-    )
-    userId: str | None = Field(default=None, description="Alias rechazado de compradorId")
-
-
-class OrderData(BaseModel):
+class LicenseData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     id: str
-    productId: str
-    compradorId: str
+    producto_id: str = Field(alias="productoId")
+    comprador_id: str = Field(alias="compradorId")
+    estado: str
+    condiciones: str
+    fecha_emision: str = Field(alias="fechaEmision")
+
+
+class DownloadData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    url: str
+    expira_en: datetime = Field(alias="expiraEn")
+    nombre_archivo: str = Field(alias="nombreArchivo")
+
+    @classmethod
+    def from_result(cls, result: Any) -> DownloadData:
+        return cls(
+            url=result.url,
+            expira_en=result.expira_en,
+            nombre_archivo=result.nombre_archivo,
+        )
+
+
+class PurchaseItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    producto_id: str = Field(alias="productoId")
+    estado: str
+    fecha_compra: str = Field(alias="fechaCompra")
     precio: int
+    moneda: str
+    licencia_id: str | None = Field(default=None, alias="licenciaId")
+    estado_licencia: str | None = Field(default=None, alias="estadoLicencia")
+
+
+class LicenseItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    producto_id: str = Field(alias="productoId")
+    comprador_id: str = Field(alias="compradorId")
+    estado: str
+    condiciones: str
+    fecha_emision: str = Field(alias="fechaEmision")
+    compra_id: str = Field(alias="compraId")
+
+
+class HistoryData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    compras: list[PurchaseItem]
+    licencias: list[LicenseItem]
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+    total: int
+    total_paginas: int = Field(alias="totalPaginas")
+
+
+class SaleItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    venta_id: str = Field(alias="ventaId")
+    orden_id: str = Field(alias="ordenId")
+    product_id: str = Field(alias="productId")
+    producto: str
+    monto: int
     comision: int
-    netoProductor: int
+    neto: int
+    moneda: str
+    fecha: str
+
+
+class SalesData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    items: list[SaleItem]
+    total_neto: int = Field(alias="totalNeto")
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+    total: int
+    total_paginas: int = Field(alias="totalPaginas")
+
+
+class PayoutItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    payout_id: str = Field(alias="payoutId")
+    productor_id: str = Field(alias="productorId")
+    periodo: str
+    total: int
     moneda: str
     estado: str
-    fechaCreacion: str
-    fechaExpiracion: str
-    referenciaPago: str | None = None
-    fechaPago: str | None = None
-    licenciaId: str | None = None
-    fechaCancelacion: str | None = None
+    fecha_generacion: str = Field(alias="fechaGeneracion")
 
 
-class CheckoutData(BaseModel):
+class PayoutsData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    ordenId: str
-    referencia: str
-    url: str
-    estado: str
-    expiraEn: str
-    idempotente: bool = False
-
-
-class WebhookRequest(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        json_schema_extra={
-            "example": {
-                "ordenId": "ord_001",
-                "referencia": "pay_001",
-                "monto": 45000,
-                "estado": "aprobado",
-                "eventoId": "evt_001",
-            }
-        },
-    )
-
-    ordenId: str = Field(min_length=1)
-    referencia: str = Field(min_length=1)
-    monto: int = Field(gt=0)
-    estado: str = Field(min_length=1)
-    eventoId: str = Field(min_length=1)
-
-
-class ConfirmationData(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    ordenId: str
-    estado: str = ESTADO_PAGADA
-    licenciaId: str
-    fechaPago: str
-    referencia: str
-    monto: int
-    idempotente: bool = False
-
-
-class CancelData(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    id: str
-    estado: str
-    fechaCancelacion: str
-    reservaLiberada: bool = True
+    items: list[PayoutItem]
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+    total: int
+    total_paginas: int = Field(alias="totalPaginas")

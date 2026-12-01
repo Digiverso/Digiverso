@@ -73,6 +73,77 @@ CREATE TABLE IF NOT EXISTS licencias (
 
 CREATE INDEX IF NOT EXISTS idx_licencias_producto ON licencias(producto_id);
 
+-- Comercio (HU-15): compras acreditadas por pago y control de descargas.
+-- HU-14 reutilizará ``compras`` como historial de órdenes confirmadas; el
+-- archivo se congela en la compra para que el archivado del producto (HU-08)
+-- no retire el acceso a una licencia vigente.
+CREATE TABLE IF NOT EXISTS compras (
+    id             TEXT PRIMARY KEY,
+    producto_id    TEXT NOT NULL REFERENCES productos(id),
+    comprador_id   TEXT NOT NULL,
+    estado         TEXT NOT NULL DEFAULT 'pendiente'
+        CHECK (estado IN ('pendiente', 'pagada', 'cancelada')),
+    fecha_creacion TEXT NOT NULL,
+    fecha_pago     TEXT,
+    licencia_id    TEXT REFERENCES licencias(id),
+    precio         INTEGER NOT NULL DEFAULT 0,
+    moneda         TEXT NOT NULL DEFAULT 'COP',
+    archivo_clave  TEXT NOT NULL DEFAULT '',
+    nombre_archivo TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_compras_comprador
+    ON compras(comprador_id, fecha_pago DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS descargas (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    compra_id   TEXT NOT NULL REFERENCES compras(id),
+    licencia_id TEXT NOT NULL REFERENCES licencias(id),
+    producto_id TEXT NOT NULL REFERENCES productos(id),
+    actor_id    TEXT NOT NULL,
+    ip          TEXT NOT NULL,
+    fecha       TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_descargas_licencia ON descargas(licencia_id);
+
+-- Comercio (HU-16): ventas inmutables y liquidaciones de productores.
+CREATE TABLE IF NOT EXISTS ventas (
+    id           TEXT PRIMARY KEY,
+    orden_id     TEXT NOT NULL UNIQUE,
+    producto_id  TEXT NOT NULL,
+    productor_id TEXT NOT NULL,
+    producto     TEXT NOT NULL,
+    monto        INTEGER NOT NULL,
+    comision     INTEGER NOT NULL,
+    neto         INTEGER NOT NULL,
+    moneda       TEXT NOT NULL,
+    fecha        TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ventas_productor_fecha
+    ON ventas(productor_id, fecha DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS liquidaciones (
+    id               TEXT PRIMARY KEY,
+    productor_id     TEXT NOT NULL,
+    periodo          TEXT NOT NULL,
+    total            INTEGER NOT NULL,
+    moneda           TEXT NOT NULL,
+    estado           TEXT NOT NULL CHECK (estado IN ('pendiente', 'pagada', 'fallida')),
+    fecha_generacion TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_liquidaciones_productor_fecha
+    ON liquidaciones(productor_id, fecha_generacion DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS liquidacion_ventas (
+    liquidacion_id TEXT NOT NULL REFERENCES liquidaciones(id),
+    venta_id       TEXT NOT NULL REFERENCES ventas(id),
+    PRIMARY KEY (liquidacion_id, venta_id),
+    UNIQUE (venta_id)
+);
+
 CREATE TABLE IF NOT EXISTS audit_log (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     entidad     TEXT NOT NULL,
@@ -85,6 +156,52 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_entidad ON audit_log(entidad_id);
+
+-- Reportes y sanciones (HU-12). La evidencia se guarda como JSON en una tabla
+-- de acceso interno; las respuestas solo exponen metadatos al reportero y al
+-- administrador. El índice parcial impide acumular reportes abiertos duplicados.
+CREATE TABLE IF NOT EXISTS reportes (
+    id              TEXT PRIMARY KEY,
+    contenido_id    TEXT NOT NULL,
+    tipo_contenido  TEXT NOT NULL DEFAULT 'producto',
+    motivo          TEXT NOT NULL,
+    evidencia       TEXT NOT NULL DEFAULT '[]',
+    evidencia_hash  TEXT NOT NULL DEFAULT '',
+    reportante_id   TEXT NOT NULL,
+    estado          TEXT NOT NULL DEFAULT 'abierto',
+    fecha           TEXT NOT NULL,
+    resolucion      TEXT,
+    fecha_resolucion TEXT,
+    metadatos       TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reportes_abiertos
+    ON reportes(reportante_id, contenido_id)
+    WHERE estado IN ('abierto', 'en_revision');
+
+CREATE INDEX IF NOT EXISTS idx_reportes_estado ON reportes(estado, fecha DESC);
+CREATE INDEX IF NOT EXISTS idx_reportes_contenido ON reportes(contenido_id);
+
+CREATE TABLE IF NOT EXISTS sanciones (
+    id                TEXT PRIMARY KEY,
+    reporte_id        TEXT,
+    contenido_id      TEXT NOT NULL,
+    tipo              TEXT NOT NULL,
+    duracion_dias     INTEGER NOT NULL DEFAULT 0,
+    usuario_afectado  TEXT NOT NULL,
+    motivo            TEXT NOT NULL DEFAULT '',
+    observacion       TEXT NOT NULL DEFAULT '',
+    evidencia         TEXT NOT NULL DEFAULT '[]',
+    evidencia_hash    TEXT NOT NULL DEFAULT '',
+    accion_contenido  TEXT NOT NULL DEFAULT 'archivar',
+    apelable          INTEGER NOT NULL DEFAULT 1,
+    notificado        INTEGER NOT NULL DEFAULT 0,
+    estado_contenido  TEXT,
+    fecha             TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sanciones_reporte ON sanciones(reporte_id);
+CREATE INDEX IF NOT EXISTS idx_sanciones_usuario ON sanciones(usuario_afectado);
 
 -- Parámetros de autenticación (HU-06). Cada versión es inmutable: las
 -- actualizaciones insertan una fila nueva con los valores anteriores.

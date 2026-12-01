@@ -1,336 +1,476 @@
-"""Casos de uso de órdenes y pagos (HU-14)."""
+"""Casos de uso FUN-44 a FUN-47: licencia, descarga e historial (HU-15)."""
 
 from __future__ import annotations
 
-import hashlib
-import hmac
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal, ROUND_HALF_UP
-from typing import Any
+from typing import Any, Callable
 
 from app.core.config import Settings
 from app.domain.actor import Actor
 from app.domain.audit import AuditEvent
-from app.domain.auth import Role
+from app.domain.auth import Account
 from app.domain.commerce import (
-    ESTADO_CANCELADA,
     ESTADO_PAGADA,
-    ESTADO_PENDIENTE,
-    EVENTO_ORDEN_CANCELADA,
-    EVENTO_ORDEN_PAGADA,
-    Order,
+    EVENTO_ORDER_PAID,
+    LICENSE_CONDITIONS,
+    Pagination,
+    SignedPayload,
+    build_signed_token,
+    calculate_sale_amounts,
+    normalize_filename,
+    object_key_for,
+    payout_eligible,
+    validate_pagination,
+    verify_signed_token,
 )
-from app.domain.commerce_exceptions import (
-    CommerceError,
-    ConsumerRequiredError,
-    DuplicateOrderError,
-    IdempotencyConflictError,
-    IdempotencyKeyError,
-    InvalidWebhookError,
-    OrderExpiredError,
-    OrderNotCancellableError,
-    OrderNotPayableError,
-    OrderNotFoundError,
-    PendingOrderError,
-    ProductUnavailableError,
+from app.domain.exceptions import (
+    InvalidPurchaseStateError,
+    LicenseForbiddenError,
+    LicenseNotFoundError,
+    LicenseRequiredError,
+    PurchaseNotFoundError,
+    ProductNotFoundError,
 )
-from app.domain.exceptions import ProductNotFoundError
+from app.services.notifications import NotificationPublisher
 from app.repository.audit import SQLiteAuditRepository
 from app.repository.commerce import SQLiteCommerceRepository
-from app.repository.events import InMemoryEventBus
 from app.repository.products import SQLiteProductRepository
 
+Principal = Actor | Account
 
-def _iso(valor: datetime) -> str:
-    return valor.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+DOWNLOADS_PATH = "/api/v1/commerce/downloads"
+
+
+@dataclass(frozen=True)
+class DownloadResult:
+    url: str
+    expira_en: datetime
+    nombre_archivo: str
 
 
 class CommerceService:
+    """HU-15 licencias/descargas/historial y HU-16 ventas/liquidaciones."""
+
     def __init__(
         self,
         repository: SQLiteCommerceRepository,
         product_repository: SQLiteProductRepository,
         audit_repository: SQLiteAuditRepository,
-        event_bus: InMemoryEventBus,
         settings: Settings,
-        clock: Any,
+        clock: Callable[[], datetime] | None = None,
+        notifier: NotificationPublisher | None = None,
     ) -> None:
         self.repository = repository
         self.product_repository = product_repository
         self.audit_repository = audit_repository
-        self.event_bus = event_bus
         self.settings = settings
-        self.clock = clock
-
-    def _now(self) -> datetime:
-        ahora = self.clock()
-        return ahora if ahora.tzinfo else ahora.replace(tzinfo=timezone.utc)
-
-    def _audit(self, order: Order, accion: str, **cambios: Any) -> None:
-        self.audit_repository.record(
-            AuditEvent(
-                entidad="orden",
-                entidad_id=order.id,
-                accion=accion,
-                actor_id=order.buyer_id,
-                actor_roles=(),
-                fecha=self._now(),
-                cambios={"order": order.to_data(), **cambios},
-            )
-        )
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.notifier = notifier
 
     @staticmethod
-    def canonical_payload(
-        orden_id: str, referencia: str, monto: int, estado: str
-    ) -> str:
-        return f"{orden_id}|{referencia}|{monto}|{estado}"
+    def _actor_id(actor: Principal) -> str:
+        return actor.id
 
-    def signature(self, orden_id: str, referencia: str, monto: int, estado: str) -> str:
-        secreto = str(self.settings.commerce_webhook_secret).encode("utf-8")
-        mensaje = self.canonical_payload(orden_id, referencia, monto, estado).encode(
-            "utf-8"
-        )
-        return hmac.new(secreto, mensaje, hashlib.sha256).hexdigest()
+    @staticmethod
+    def _roles(actor: Principal) -> tuple[str, ...]:
+        if isinstance(actor, Account):
+            return (actor.rol.value,)
+        return actor.roles
 
-    def create_order(
+    @staticmethod
+    def _ensure_owner(buyer_id: str, actor: Principal) -> None:
+        if buyer_id != actor.id:
+            raise LicenseForbiddenError(
+                "La licencia o compra pertenece a otro consumidor.",
+                details={
+                    "codigo": "LICENSE_FORBIDDEN",
+                    "compradorId": buyer_id,
+                    "actorId": actor.id,
+                },
+            )
+
+    # -------------------------------------------------------------- FUN-44
+    def register_paid_purchase(
         self,
-        actor: Actor,
         product_id: str,
+        buyer_id: str,
         *,
-        comprador_id: str | None = None,
-        user_id: str | None = None,
-    ) -> Order:
-        if comprador_id is not None or user_id is not None:
-            raise CommerceError(
-                "El comprador se toma del actor autenticado; no se acepta en el cuerpo.",
-                details={"codigo": "COMPRADOR_ID_FORBIDDEN"},
-            )
-        consumidor = "consumidor" in actor.roles or actor.is_admin
-        if not actor.id or not consumidor:
-            raise ConsumerRequiredError(
-                "Se requiere un consumidor autenticado para crear la orden.",
-                details={"codigo": "CONSUMER_REQUIRED"},
-            )
+        fecha: datetime | None = None,
+        precio: int | None = None,
+    ) -> dict[str, Any]:
+        """Registra una compra pagada (llamada por la confirmación de pago).
+
+        HU-14 no está integrada en esta rama; este método es el punto de entrada
+        que ese módulo invocará tras confirmar el webhook, sin duplicar el cobro.
+        """
 
         product = self.product_repository.get(product_id)
         if product is None:
             raise ProductNotFoundError(
-                "El producto solicitado no existe.",
-                details={"codigo": "PRODUCT_NOT_FOUND", "productId": product_id},
+                "El producto no existe.", details={"id": product_id}
             )
-        if not product.publicado:
-            raise ProductUnavailableError(
-                "El producto no está disponible para la venta.",
-                details={"codigo": "PRODUCT_NOT_AVAILABLE", "estado": product.estado},
-            )
-
-        licencia = self.product_repository.active_license_for(product_id, actor.id)
-        if licencia is not None:
-            raise DuplicateOrderError(
-                "Ya existe una licencia activa del producto para este comprador.",
-                details={"codigo": "ORDER_DUPLICATE", "codigoEstable": "LICENSE_ALREADY_ACTIVE"},
-            )
-
-        ahora = self._now()
-        pendiente = self.repository.pending_for(product_id, actor.id, ahora)
-        if pendiente is not None:
-            raise PendingOrderError(
-                "Existe una orden pendiente para este producto.",
-                details={"codigo": "ORDER_PENDING", "ordenId": pendiente.id},
-            )
-
-        precio = int(product.precio)
-        tasa = Decimal(str(getattr(self.settings, "commerce_commission_rate", 15)))
-        comision = int(
-            (Decimal(precio) * tasa / Decimal(100))
-            .quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-        )
-        neto = precio - comision
-        minutos = int(getattr(self.settings, "commerce_order_ttl_minutes", 30))
-        orden = Order(
-            id="",
-            product_id=product.id,
-            buyer_id=actor.id,
-            precio=precio,
-            comision=comision,
-            neto_productor=neto,
-            moneda=getattr(self.settings, "product_currency", "COP"),
-            estado=ESTADO_PENDIENTE,
+        ahora = fecha or self.clock()
+        medio = next((item for item in product.medios if getattr(item, "url", "")), None)
+        media_url = getattr(medio, "url", "") if medio else ""
+        return self.repository.register_purchase(
+            product_id,
+            buyer_id,
+            estado=ESTADO_PAGADA,
             fecha_creacion=ahora,
-            expira_en=ahora + timedelta(minutes=minutos),
+            fecha_pago=ahora,
+            precio=product.precio if precio is None else precio,
+            moneda=product.moneda,
+            archivo_clave=object_key_for(product_id, media_url),
+            nombre_archivo=normalize_filename(product.nombre, media_url),
         )
-        creada = self.repository.save(orden)
-        self._audit(creada, "orden_creada")
-        return creada
 
-    def _order_for(self, order_id: str, actor: Actor) -> Order:
-        orden = self.repository.get(order_id)
-        if orden is None or orden.buyer_id != actor.id:
-            raise OrderNotFoundError(
-                "La orden solicitada no existe.",
-                details={"codigo": "ORDER_NOT_FOUND"},
+    def emit_license(self, purchase_id: str) -> dict[str, Any]:
+        """Emite una licencia solo si la orden está pagada; es idempotente."""
+
+        compra = self.repository.get_purchase(purchase_id)
+        if compra is None:
+            raise PurchaseNotFoundError(
+                "La compra no existe.", details={"id": purchase_id}
             )
-        return orden
+        if compra["estado"] != ESTADO_PAGADA:
+            raise InvalidPurchaseStateError(
+                "Solo una orden pagada puede generar licencia.",
+                details={"codigo": "ORDER_NOT_PAID", "ordenId": purchase_id},
+            )
+        if compra["licenciaId"]:
+            licencia = self.repository.get_license(compra["licenciaId"])
+            if licencia is not None:
+                return self._license_response(licencia)
 
+        licencia = self.repository.issue_license(
+            purchase_id, fecha_emision=self.clock()
+        )
+        if licencia is None:
+            raise PurchaseNotFoundError(
+                "La compra no existe.", details={"id": purchase_id}
+            )
+        self.audit_repository.record(
+            AuditEvent(
+                entidad="licencia",
+                entidad_id=licencia["id"],
+                accion="licencia_emitida",
+                actor_id=compra["compradorId"],
+                actor_roles=(),
+                fecha=self.clock(),
+                cambios={
+                    "ordenId": purchase_id,
+                    "productoId": compra["productoId"],
+                    "condiciones": LICENSE_CONDITIONS,
+                },
+            )
+        )
+        return self._license_response(licencia)
+
+    # -------------------------------------------------------------- FUN-45
     @staticmethod
-    def _checkout_data(orden: Order, idempotente: bool = False) -> dict[str, Any]:
+    def _license_response(licencia: dict[str, Any]) -> dict[str, Any]:
         return {
-            "ordenId": orden.id,
-            "referencia": orden.referencia_pago or "",
-            "url": "",
-            "estado": orden.estado,
-            "expiraEn": _iso(orden.expira_en),
-            "idempotente": idempotente,
+            "id": licencia["id"],
+            "productoId": licencia["productoId"],
+            "compradorId": licencia["compradorId"],
+            "estado": "activa" if licencia["vigente"] else "inactiva",
+            "condiciones": licencia["condiciones"],
+            "fechaEmision": licencia["fechaEmision"],
         }
 
-    def checkout(self, order_id: str, actor: Actor, key: str | None) -> dict[str, Any]:
-        orden = self._order_for(order_id, actor)
-        if not key or not key.strip():
-            raise IdempotencyKeyError(
-                "Se requiere la cabecera Idempotency-Key.",
-                details={"codigo": "IDEMPOTENCY_KEY_REQUIRED"},
+    def get_license(self, license_id: str, actor: Principal) -> dict[str, Any]:
+        licencia = self.repository.get_license(license_id)
+        if licencia is None:
+            raise LicenseNotFoundError(
+                "La licencia no existe.", details={"id": license_id}
             )
-        clave = key.strip()
-        anterior = self.repository.by_idempotency_key(clave)
-        if anterior is not None:
-            if anterior.id != orden.id:
-                raise IdempotencyConflictError(
-                    "La clave de idempotencia ya fue usada por otra orden.",
-                    details={"codigo": "IDEMPOTENCY_CONFLICT"},
-                )
-            datos = self._checkout_data(anterior, True)
-        else:
-            if orden.estado != ESTADO_PENDIENTE:
-                raise OrderNotPayableError(
-                    "La orden ya no admite checkout.",
-                    details={"codigo": "ORDER_NOT_PAYABLE"},
-                )
-            if orden.vencida(self._now()):
-                raise OrderExpiredError(
-                    "La orden pendiente venció.",
-                    details={"codigo": "ORDER_EXPIRED", "ordenId": orden.id},
-                )
-            referencia = f"pay_{orden.id.split('_')[-1]}"
-            anterior = self.repository.set_checkout(orden.id, referencia, clave)
-            datos = self._checkout_data(anterior)
-        base = str(getattr(self.settings, "commerce_gateway_url_base", "")).rstrip("/")
-        datos["url"] = f"{base}/{datos['referencia']}"
-        return datos
+        self._ensure_owner(licencia["compradorId"], actor)
+        return self._license_response(licencia)
 
-    def confirm_payment(
-        self, payload: Any, firma: str | None
+    # -------------------------------------------------------------- FUN-46
+    def _signing_secret(self) -> str:
+        return self.settings.commerce_download_signing_secret or self.settings.secret_key
+
+    def download(
+        self,
+        purchase_id: str,
+        actor: Principal,
+        *,
+        ip: str,
+        base_url: str = "",
+    ) -> DownloadResult:
+        compra = self.repository.get_purchase(purchase_id)
+        if compra is None:
+            raise PurchaseNotFoundError(
+                "La compra no existe.", details={"id": purchase_id}
+            )
+        self._ensure_owner(compra["compradorId"], actor)
+
+        licencia = self.repository.get_license(compra["licenciaId"])
+        if licencia is None or not licencia["vigente"]:
+            raise LicenseRequiredError(
+                "La descarga requiere una licencia activa.",
+                details={"codigo": "LICENSE_REQUIRED", "ordenId": purchase_id},
+            )
+        self._ensure_owner(licencia["compradorId"], actor)
+
+        ahora = self.clock()
+        expira_en = ahora + timedelta(
+            minutes=self.settings.commerce_download_ttl_minutes
+        )
+        token = build_signed_token(
+            object_key=compra["archivoClave"],
+            license_id=licencia["id"],
+            purchase_id=purchase_id,
+            expires_at=expira_en,
+            secret=self._signing_secret(),
+        )
+        total = self.repository.reserve_download(
+            purchase_id=purchase_id,
+            license_id=licencia["id"],
+            product_id=compra["productoId"],
+            actor_id=actor.id,
+            ip=ip,
+            fecha=ahora,
+            limite=self.settings.commerce_max_downloads,
+        )
+        self.audit_repository.record(
+            AuditEvent(
+                entidad="descarga",
+                entidad_id=purchase_id,
+                accion="descarga_autorizada",
+                actor_id=actor.id,
+                actor_roles=self._roles(actor),
+                fecha=ahora,
+                cambios={
+                    "licenciaId": licencia["id"],
+                    "productoId": compra["productoId"],
+                    "ip": ip,
+                    "expiraEn": expira_en.isoformat(),
+                    "descargaNumero": total,
+                },
+            )
+        )
+        url = f"{base_url.rstrip('/')}{DOWNLOADS_PATH}/{token}" if base_url else (
+            f"{DOWNLOADS_PATH}/{token}"
+        )
+        return DownloadResult(
+            url=url,
+            expira_en=expira_en,
+            nombre_archivo=compra["nombreArchivo"],
+        )
+
+    def resolve_download(
+        self, token: str, *, now: datetime | None = None
+    ) -> SignedPayload:
+        """Valida la URL firmada antes de entregar el objeto desde S3."""
+
+        return verify_signed_token(
+            token, secret=self._signing_secret(), now=now or self.clock()
+        )
+
+    def storage_url(self, object_key: str) -> str:
+        base = self.settings.commerce_storage_base_url.rstrip("/")
+        return f"{base}/{object_key.lstrip('/')}"
+
+    # -------------------------------------------------------------- FUN-47
+    def history(
+        self,
+        actor: Principal,
+        *,
+        pagina: Any = None,
+        tamanio_pagina: Any = None,
     ) -> dict[str, Any]:
-        evento_id = payload.eventoId
-        previa = self.repository.confirmation_for_event(evento_id)
-        if previa is not None:
-            return previa
-
-        esperada = self.signature(
-            payload.ordenId, payload.referencia, payload.monto, payload.estado
+        paginacion: Pagination = validate_pagination(
+            pagina,
+            tamanio_pagina,
+            default_size=self.settings.commerce_default_page_size,
+            max_size=self.settings.commerce_max_page_size,
         )
-        recibida = (firma or "").strip()
-        if recibida.lower().startswith("sha256="):
-            recibida = recibida.split("=", 1)[1]
-        if not recibida or not hmac.compare_digest(recibida.lower(), esperada):
-            raise InvalidWebhookError(
-                "La firma del webhook no es válida.",
-                details={"codigo": "WEBHOOK_INVALID", "motivo": "firma_invalida"},
-            )
-
-        orden = self.repository.get(payload.ordenId)
-        if orden is None:
-            raise OrderNotFoundError(
-                "La orden del webhook no existe.",
-                details={"codigo": "ORDER_NOT_FOUND"},
-            )
-        if orden.referencia_pago != payload.referencia:
-            raise InvalidWebhookError(
-                "La referencia del webhook no coincide con la orden.",
-                details={"codigo": "WEBHOOK_INVALID", "motivo": "referencia_no_coincide"},
-            )
-        if payload.monto != orden.precio:
-            raise InvalidWebhookError(
-                "El monto del webhook no coincide con la orden.",
-                details={"codigo": "WEBHOOK_INVALID", "motivo": "monto_no_coincide"},
-            )
-        if payload.estado != "aprobado":
-            raise InvalidWebhookError(
-                "El webhook no aprueba el pago.",
-                details={"codigo": "WEBHOOK_INVALID", "motivo": "estado_no_aprobado"},
-            )
-        if orden.estado == ESTADO_PAGADA:
-            return {
-                "ordenId": orden.id,
-                "estado": ESTADO_PAGADA,
-                "licenciaId": orden.licencia_id or "",
-                "fechaPago": _iso(orden.fecha_pago) if orden.fecha_pago else "",
-                "referencia": orden.referencia_pago or "",
-                "monto": orden.precio,
-                "idempotente": True,
-            }
-        if orden.estado != ESTADO_PENDIENTE:
-            raise OrderNotPayableError(
-                "La orden no puede ser pagada en su estado actual.",
-                details={"codigo": "ORDER_NOT_PAYABLE", "estado": orden.estado},
-            )
-        if orden.vencida(self._now()):
-            raise OrderExpiredError(
-                "La orden venció antes de recibir el pago.",
-                details={"codigo": "ORDER_EXPIRED", "ordenId": orden.id},
-            )
-
-        fecha = self._now()
-        pagada = self.repository.complete_payment(
-            orden, evento_id=evento_id, fecha_pago=fecha
+        datos = self.repository.history(
+            self._actor_id(actor),
+            offset=paginacion.offset,
+            limit=paginacion.tamanio_pagina,
         )
-        self._audit(pagada, "pago_confirmado", eventoId=evento_id)
-        self.event_bus.publish(
-            EVENTO_ORDEN_PAGADA,
+        total = int(datos["total"])
+        return {
+            **datos,
+            "pagina": paginacion.pagina,
+            "tamanioPagina": paginacion.tamanio_pagina,
+            "totalPaginas": (
+                (total + paginacion.tamanio_pagina - 1) // paginacion.tamanio_pagina
+            ),
+        }
+
+    # -------------------------------------------------------------- HU-16
+    def register_sale_from_order_paid(self, payload: dict[str, Any]) -> dict[str, Any]:
+        orden_id = str(payload.get("ordenId") or payload.get("orderId") or "").strip()
+        estado = str(payload.get("estado") or ESTADO_PAGADA).strip().lower()
+        if not orden_id:
+            raise InvalidPurchaseStateError("La orden pagada es inválida.", details={"codigo": "ORDER_NOT_PAID"})
+        if estado != ESTADO_PAGADA:
+            raise InvalidPurchaseStateError(
+                "Solo una orden pagada puede registrar una venta.",
+                details={"codigo": "ORDER_NOT_PAID", "ordenId": orden_id, "estado": estado},
+            )
+
+        product_id = str(payload.get("productId") or payload.get("productoId") or "").strip()
+        monto = int(payload.get("monto") or payload.get("precio") or 0)
+        fecha_raw = payload.get("fecha") or payload.get("paidAt")
+        fecha = self.clock() if not fecha_raw else datetime.fromisoformat(str(fecha_raw).replace("Z", "+00:00"))
+        moneda = str(payload.get("moneda") or self.settings.commerce_currency).upper()
+
+        product = self.product_repository.get(product_id)
+        if product is None:
+            raise ProductNotFoundError("El producto no existe.", details={"id": product_id})
+
+        amounts = calculate_sale_amounts(
+            monto,
+            commission_percentage=self.settings.commerce_commission_percentage,
+            producer_percentage=self.settings.commerce_producer_percentage,
+            moneda=moneda,
+        )
+        sale, created = self.repository.create_sale(
             {
-                "ordenId": pagada.id,
-                "productId": pagada.product_id,
-                "compradorId": pagada.buyer_id,
-                "licenciaId": pagada.licencia_id,
-                "monto": pagada.precio,
-                "fechaPago": _iso(fecha),
-            },
+                "ordenId": orden_id,
+                "productId": product_id,
+                "productorId": product.autor_id,
+                "producto": product.nombre,
+                "monto": amounts.monto,
+                "comision": amounts.comision,
+                "neto": amounts.neto,
+                "moneda": amounts.moneda,
+                "fecha": fecha.astimezone(timezone.utc).isoformat(),
+            }
         )
+
+        if created:
+            self.audit_repository.record(
+                AuditEvent(
+                    entidad="venta",
+                    entidad_id=sale["ventaId"],
+                    accion="venta_registrada",
+                    actor_id=product.autor_id,
+                    actor_roles=("productor",),
+                    fecha=self.clock(),
+                    cambios={
+                        "ordenId": sale["ordenId"],
+                        "productId": sale["productId"],
+                        "monto": sale["monto"],
+                        "comision": sale["comision"],
+                        "neto": sale["neto"],
+                        "moneda": sale["moneda"],
+                    },
+                )
+            )
+            if self.notifier is not None:
+                try:
+                    self.notifier.notificar_evento(
+                        cuenta_id=product.autor_id,
+                        tipo="venta_registrada",
+                        contexto={
+                            "producto": sale["producto"],
+                            "monto_neto": sale["neto"],
+                            "fecha": sale["fecha"],
+                            "detalle": f"Monto neto: {sale['neto']} {sale['moneda']}. Fecha: {sale['fecha']}.",
+                        },
+                        clave_idempotencia=f"sale:{sale['ordenId']}:{sale['productorId']}",
+                        nombre=product.autor_nombre or "",
+                    )
+                except Exception:
+                    pass
+        return sale
+
+    def handle_order_paid(self, payload: dict[str, Any] | None = None, **kwargs: Any) -> dict[str, Any]:
+        data = dict(payload or {})
+        data.update(kwargs)
+        return self.register_sale_from_order_paid(data)
+
+    def list_sales(self, actor: Principal, *, pagina: Any = None, tamanio_pagina: Any = None) -> dict[str, Any]:
+        paginacion = validate_pagination(
+            pagina,
+            tamanio_pagina,
+            default_size=self.settings.commerce_default_page_size,
+            max_size=self.settings.commerce_max_page_size,
+        )
+        datos = self.repository.list_sales(
+            self._actor_id(actor), offset=paginacion.offset, limit=paginacion.tamanio_pagina
+        )
+        total = int(datos["total"])
         return {
-            "ordenId": pagada.id,
-            "estado": ESTADO_PAGADA,
-            "licenciaId": pagada.licencia_id or "",
-            "fechaPago": _iso(fecha),
-            "referencia": pagada.referencia_pago or "",
-            "monto": pagada.precio,
-            "idempotente": False,
+            **datos,
+            "pagina": paginacion.pagina,
+            "tamanioPagina": paginacion.tamanio_pagina,
+            "totalPaginas": (total + paginacion.tamanio_pagina - 1) // paginacion.tamanio_pagina,
         }
 
-    def cancel(self, order_id: str, actor: Actor) -> dict[str, Any]:
-        orden = self._order_for(order_id, actor)
-        if orden.estado == ESTADO_PAGADA:
-            raise OrderNotCancellableError(
-                "Una orden pagada no puede cancelarse.",
-                details={"codigo": "ORDER_NOT_CANCELLABLE", "estado": orden.estado},
-            )
-        if orden.estado == ESTADO_CANCELADA:
-            return {
-                "id": orden.id,
-                "estado": ESTADO_CANCELADA,
-                "fechaCancelacion": (
-                    _iso(orden.fecha_cancelacion) if orden.fecha_cancelacion else ""
-                ),
-                "reservaLiberada": True,
-            }
-        fecha = self._now()
-        cancelada = self.repository.cancel(orden.id, fecha)
-        self._audit(cancelada, "orden_cancelada")
-        self.event_bus.publish(
-            EVENTO_ORDEN_CANCELADA,
-            {"ordenId": cancelada.id, "fechaCancelacion": _iso(fecha)},
+    def list_payouts(self, actor: Principal, *, pagina: Any = None, tamanio_pagina: Any = None) -> dict[str, Any]:
+        paginacion = validate_pagination(
+            pagina,
+            tamanio_pagina,
+            default_size=self.settings.commerce_default_page_size,
+            max_size=self.settings.commerce_max_page_size,
         )
+        datos = self.repository.list_payouts(
+            self._actor_id(actor), offset=paginacion.offset, limit=paginacion.tamanio_pagina
+        )
+        total = int(datos["total"])
         return {
-            "id": cancelada.id,
-            "estado": ESTADO_CANCELADA,
-            "fechaCancelacion": _iso(fecha),
-            "reservaLiberada": True,
+            **datos,
+            "pagina": paginacion.pagina,
+            "tamanioPagina": paginacion.tamanio_pagina,
+            "totalPaginas": (total + paginacion.tamanio_pagina - 1) // paginacion.tamanio_pagina,
         }
+
+    def generar_liquidaciones(self, *, now: datetime | None = None) -> dict[str, Any]:
+        momento = now or self.clock()
+        cutoff = (momento.astimezone(timezone.utc) - timedelta(days=int(self.settings.commerce_payout_days))).isoformat()
+        generadas: list[dict[str, Any]] = []
+        omitidas: list[dict[str, Any]] = []
+        for producer_id in self.repository.list_producers_with_pending_sales():
+            elegibles = self.repository.eligible_sales_for_payout(producer_id=producer_id, cutoff_iso=cutoff)
+            total = sum(int(s["neto"]) for s in elegibles)
+            if not elegibles:
+                continue
+            if total < int(self.settings.commerce_payout_minimum):
+                omitidas.append(
+                    {
+                        "productorId": producer_id,
+                        "motivo": "MINIMO_NO_ALCANZADO",
+                        "totalElegible": total,
+                        "minimo": int(self.settings.commerce_payout_minimum),
+                    }
+                )
+                continue
+            payout = self.repository.create_payout(
+                producer_id=producer_id,
+                periodo=momento.astimezone(timezone.utc).strftime("%Y-%m"),
+                total=total,
+                moneda=elegibles[0]["moneda"],
+                fecha_generacion=momento.astimezone(timezone.utc).isoformat(),
+                sale_ids=[s["ventaId"] for s in elegibles],
+            )
+            self.audit_repository.record(
+                AuditEvent(
+                    entidad="liquidacion",
+                    entidad_id=payout["payoutId"],
+                    accion="liquidacion_generada",
+                    actor_id=producer_id,
+                    actor_roles=("productor",),
+                    fecha=momento,
+                    cambios={"total": payout["total"], "periodo": payout["periodo"], "ventas": len(elegibles)},
+                )
+            )
+            generadas.append(payout)
+        return {"generadas": generadas, "omitidas": omitidas}
+
+    def exportar_ventas_csv(self, actor: Principal) -> str:
+        datos = self.repository.list_sales(self._actor_id(actor), offset=0, limit=10000)
+        lines = ["ventaId,ordenId,productId,producto,monto,comision,neto,moneda,fecha"]
+        for item in datos["items"]:
+            producto = str(item["producto"]).replace('"', '""')
+            lines.append(
+                f"{item['ventaId']},{item['ordenId']},{item['productId']},\"{producto}\",{item['monto']},{item['comision']},{item['neto']},{item['moneda']},{item['fecha']}"
+            )
+        return "\n".join(lines) + "\n"
