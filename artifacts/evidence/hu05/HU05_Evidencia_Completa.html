@@ -1,0 +1,91 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-05 Evidencia visual</title><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; background: #f4f7fb; color: #152238;
+           font-family: Segoe UI, Arial, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 30px; color: #0b3d67; }
+    h2 { margin: 30px 0 12px; font-size: 20px; color: #0b3d67; }
+    .meta { color: #52657a; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 10px;
+            padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e9f0; text-align: left; }
+    th { background: #eef3f8; color: #274b6d; }
+    .ok { color: #137333; font-weight: 700; }
+    .bad { color: #b3261e; font-weight: 700; }
+    pre { background: #111827; color: #d7e3f4; padding: 14px; border-radius: 8px;
+          overflow: auto; font-size: 12px; line-height: 1.35; max-height: 520px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px;
+             font-weight: 700; font-size: 12px; }
+    .badge-ok { background: #dff2e4; color: #137333; }
+    .badge-bad { background: #fde7e5; color: #b3261e; }
+    img { width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .case-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .status { font-size: 13px; color: #52657a; margin-bottom: 10px; }
+    .note { background: #fff7dd; border-left: 4px solid #e0a800; padding: 10px 14px;
+            border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+    </style></head><body>
+    <h1>HU-05 · Evidencia visual de testing</h1>
+    <div class="meta">Swagger UI ejecutado sobre instancia temporal de la API ·
+    2026-11-30 08:55:00</div>
+    <div class="note">El token Bearer se inyecta en el contexto del navegador y no queda visible en las capturas.
+    La verificación de dos cuentas genera notificaciones propias y ajenas para validar pertenencia.
+    Criticidad de seguridad, retención AUT-11, cola/reintentos e idempotencia por clave se cubren en el reporte pytest.</div>
+    <div class="grid">
+    <div class="card">
+      <div class="case-title">Ejecución de pruebas automatizadas · pytest</div>
+      <div class="status">Comando: tests/test_notifications_api.py · resultados nominales de HU-05</div>
+      <img src="00_pytest_report.png">
+    </div>
+    
+        <div class="card">
+          <div class="case-title">Caso 1 · Preferencia válida guardada (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="01_preferencias_validas.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 2 · Canal no permitido (400)</div>
+          <div class="status">Esperado: <b>400</b> ·
+          Obtenido: <b class="ok">400</b></div>
+          <img src="02_canal_no_permitido.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 3 · Bandeja propia paginada (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="03_bandeja_propia.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 4 · Marcar notificación propia como leída (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="04_marcar_leida.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 5 · Notificación ajena no revelada (404)</div>
+          <div class="status">Esperado: <b>404</b> ·
+          Obtenido: <b class="ok">404</b></div>
+          <img src="05_notificacion_ajena.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Lectura idempotente (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="06_lectura_idempotente.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Bandeja sin token (401)</div>
+          <div class="status">Esperado: <b>401</b> ·
+          Obtenido: <b class="ok">401</b></div>
+          <img src="07_sin_token.png">
+        </div>
+        </div>
+    </body></html>

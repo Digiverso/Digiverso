@@ -60,6 +60,19 @@ CREATE INDEX IF NOT EXISTS idx_productos_categoria ON productos(categoria_id);
 CREATE INDEX IF NOT EXISTS idx_productos_precio ON productos(precio);
 CREATE INDEX IF NOT EXISTS idx_productos_edades ON productos(edad_minima, edad_maxima);
 
+CREATE TABLE IF NOT EXISTS reviews (
+    id           TEXT PRIMARY KEY,
+    producto_id  TEXT NOT NULL REFERENCES productos(id) ON DELETE CASCADE,
+    usuario_id   TEXT NOT NULL,
+    calificacion INTEGER NOT NULL,
+    texto        TEXT NOT NULL,
+    fecha        TEXT NOT NULL,
+    visible      INTEGER NOT NULL DEFAULT 1 CHECK (visible IN (0, 1))
+);
+
+CREATE INDEX IF NOT EXISTS idx_reviews_producto_visible_fecha
+    ON reviews(producto_id, visible, fecha DESC, id DESC);
+
 -- Las licencias pertenecen a HU-15; HU-08 garantiza que archivar no las altera
 -- y HU-10 añade ``actor_id`` para resolver la licencia del visitante autenticado.
 CREATE TABLE IF NOT EXISTS licencias (
@@ -141,6 +154,18 @@ CREATE TABLE IF NOT EXISTS ventas (
 CREATE INDEX IF NOT EXISTS idx_ventas_productor_fecha
     ON ventas(productor_id, fecha DESC, id DESC);
 
+CREATE TRIGGER IF NOT EXISTS ventas_inmutables_update
+BEFORE UPDATE ON ventas
+BEGIN
+    SELECT RAISE(ABORT, 'las ventas son inmutables');
+END;
+
+CREATE TRIGGER IF NOT EXISTS ventas_inmutables_delete
+BEFORE DELETE ON ventas
+BEGIN
+    SELECT RAISE(ABORT, 'las ventas son inmutables');
+END;
+
 CREATE TABLE IF NOT EXISTS liquidaciones (
     id               TEXT PRIMARY KEY,
     productor_id     TEXT NOT NULL,
@@ -219,6 +244,45 @@ CREATE TABLE IF NOT EXISTS sanciones (
 
 CREATE INDEX IF NOT EXISTS idx_sanciones_reporte ON sanciones(reporte_id);
 CREATE INDEX IF NOT EXISTS idx_sanciones_usuario ON sanciones(usuario_afectado);
+
+-- HU-12 v2 keeps its aggregate separate from the legacy HU-12 contract.
+CREATE TABLE IF NOT EXISTS reportes_v2 (
+    id                  TEXT PRIMARY KEY,
+    contenido_id        TEXT NOT NULL,
+    tipo_contenido      TEXT NOT NULL,
+    motivo              TEXT NOT NULL,
+    evidencia           TEXT NOT NULL,
+    estado              TEXT NOT NULL,
+    reportante_id       TEXT NOT NULL,
+    fecha               TEXT NOT NULL,
+    actualizado_en      TEXT NOT NULL,
+    decision            TEXT,
+    observacion         TEXT,
+    sancion_id          TEXT,
+    reportante_notificado INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reportes_v2_abiertos
+    ON reportes_v2(reportante_id, contenido_id)
+    WHERE estado IN ('abierto', 'en_revision');
+CREATE INDEX IF NOT EXISTS idx_reportes_v2_estado ON reportes_v2(estado, fecha);
+
+CREATE TABLE IF NOT EXISTS sanciones_v2 (
+    id                TEXT PRIMARY KEY,
+    reporte_id        TEXT NOT NULL,
+    tipo              TEXT NOT NULL,
+    duracion_dias     INTEGER,
+    usuario_afectado  TEXT NOT NULL,
+    contenido_id      TEXT NOT NULL,
+    evidencia         TEXT NOT NULL,
+    observacion       TEXT NOT NULL,
+    fecha             TEXT NOT NULL,
+    apelable          INTEGER NOT NULL DEFAULT 1,
+    canal_apelacion   TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sanciones_v2_reporte ON sanciones_v2(reporte_id);
+CREATE INDEX IF NOT EXISTS idx_sanciones_v2_usuario ON sanciones_v2(usuario_afectado);
 
 -- Parámetros de autenticación (HU-06). Cada versión es inmutable: las
 -- actualizaciones insertan una fila nueva con los valores anteriores.

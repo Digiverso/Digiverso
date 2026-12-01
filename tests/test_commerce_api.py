@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import is_dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -338,7 +338,10 @@ def test_limite_com_09_de_descargas(
 ):
     _, compra, licencia = _compra_con_licencia(client, create_product)
     servicio = client.app.state.commerce_service
-    servicio.settings = replace(servicio.settings, commerce_max_downloads=1)
+    settings = servicio.settings
+    while not is_dataclass(settings):
+        settings = settings._base
+    servicio.settings = replace(settings, commerce_max_downloads=1)
 
     primera = client.get(f"{PURCHASES_URL}/{compra['id']}/download", headers=BUYER)
     segunda = client.get(f"{PURCHASES_URL}/{compra['id']}/download", headers=BUYER)

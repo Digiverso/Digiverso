@@ -76,7 +76,7 @@ class SaleItem(BaseModel):
 
     venta_id: str = Field(alias="ventaId")
     orden_id: str = Field(alias="ordenId")
-    product_id: str = Field(alias="productId")
+    product_id: str = Field(alias="productoId")
     producto: str
     monto: int
     comision: int
@@ -89,6 +89,8 @@ class SalesData(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     items: list[SaleItem]
+    total_monto: int = Field(alias="totalMonto")
+    total_comision: int = Field(alias="totalComision")
     total_neto: int = Field(alias="totalNeto")
     pagina: int
     tamanio_pagina: int = Field(alias="tamanioPagina")
@@ -101,7 +103,7 @@ class PayoutItem(BaseModel):
 
     payout_id: str = Field(alias="payoutId")
     productor_id: str = Field(alias="productorId")
-    periodo: str
+    periodo: dict[str, str] | str
     total: int
     moneda: str
     estado: str

@@ -232,6 +232,11 @@ class ConsumerRequiredError(CatalogError):
     code = "CONSUMER_REQUIRED"
 
 
+class CommerceConflictError(CatalogError):
+    status_code = 409
+    code = "COMMERCE_CONFLICT"
+
+
 # ------------------------------------------------------------------ HU-16
 class SalesForbiddenError(ForbiddenError):
     """El actor no tiene permisos para consultar ventas o liquidaciones."""
@@ -266,10 +271,9 @@ class DownloadLimitError(ForbiddenError):
     code = "DOWNLOAD_LIMIT_REACHED"
 
 
-class InvalidPurchaseStateError(CatalogError):
+class InvalidPurchaseStateError(CommerceConflictError):
     """Solo una orden pagada puede generar licencia."""
 
-    status_code = 409
     code = "ORDER_NOT_PAID"
 
 
@@ -290,3 +294,29 @@ class ExpiredSignedUrlError(ForbiddenError):
 class InvalidPaginationError(CatalogError):
     status_code = 400
     code = "PAGINATION_INVALID"
+
+
+# ------------------------------------------------------------------ HU-18
+class InvalidRatingError(CatalogError):
+    status_code = 400
+    code = "REVIEW_RATING_INVALID"
+
+
+class InvalidReviewTextError(CatalogError):
+    status_code = 400
+    code = "REVIEW_TEXT_INVALID"
+
+
+class PurchaseRequiredError(CatalogError):
+    status_code = 403
+    code = "REVIEW_PURCHASE_REQUIRED"
+
+
+class DuplicateReviewError(CatalogError):
+    status_code = 409
+    code = "REVIEW_DUPLICATE"
+
+
+class ReviewNotFoundError(CatalogError):
+    status_code = 404
+    code = "REVIEW_NOT_FOUND"

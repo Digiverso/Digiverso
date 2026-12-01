@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
@@ -121,6 +122,9 @@ class Settings:
     notification_retention_days: int = 30
     notification_max_retries: int = 3
 
+    # Reportes y sanciones (HU-12). CAT-16 limita la suspensión temporal.
+    sanction_max_suspension_days: int = 365
+
     # Catálogo (HU-07)
     database_path: Path = field(
         default_factory=lambda: sqlite_path(
@@ -148,6 +152,29 @@ class Settings:
     catalog_default_page_size: int = 20
     catalog_max_page_size: int = 100
     actor_token_ttl_seconds: int = 3600
+
+    # Comercio (HU-15).
+    commerce_download_url_minutes: int = 300  # COM-08
+    commerce_s3_bucket: str = ""
+    commerce_s3_region: str = "us-east-1"
+    commerce_s3_endpoint: str = ""
+
+    # Comercio: comisiones y liquidaciones (HU-16).
+    commerce_commission_rate: Decimal = Decimal("0.15")  # COM-01
+    commerce_producer_rate: Decimal = Decimal("0.85")  # COM-02
+    commerce_currency: str = "COP"  # COM-03
+    commerce_payout_delay_days: int = 7  # COM-10
+    commerce_minimum_payout: int = 200000  # COM-11
+
+    # Comunidad: reseñas y calificaciones (HU-18).
+    community_rating_min: int = 1  # COMU-01
+    community_rating_max: int = 5  # COMU-01
+    community_text_min_length: int = 10  # COMU-02
+    community_text_max_length: int = 1000  # COMU-02
+    community_unique_review: bool = True  # COMU-03
+    community_require_purchase: bool = True  # COMU-04
+    community_default_page_size: int = 20
+    community_max_page_size: int = 100
 
     # Catálogo (HU-09). CAT-05/06/07/08/10 no tenían valores numéricos en el
     # repositorio: se fijan aquí y se sobreescriben desde .env.
@@ -177,7 +204,8 @@ class Settings:
     # Comercio · licencias y descargas (HU-15). COM-08 y COM-09 no tenían valor
     # normativo en el repositorio: se fijan aquí y se sobreescriben desde .env.
     commerce_download_ttl_minutes: int = 10  # COM-08
-    commerce_max_downloads: int = 3  # COM-09
+    commerce_max_downloads: int = 10  # COM-09
+    commerce_max_downloads_v1: int = 3
     commerce_download_signing_secret: str = ""
     commerce_storage_base_url: str = "https://storage.digiverso.test/productos"
     commerce_default_page_size: int = 20
@@ -187,7 +215,6 @@ class Settings:
     # valor normativo en el repositorio: se fijan aquí y se sobreescriben desde .env.
     commerce_commission_percentage: int = 15  # COM-01
     commerce_producer_percentage: int = 85  # COM-02
-    commerce_currency: str = "COP"  # COM-03
     commerce_payout_days: int = 15  # COM-10
     commerce_payout_minimum: int = 50000  # COM-11
     commerce_order_ttl_minutes: int = 30
@@ -281,6 +308,9 @@ def load_settings() -> Settings:
         profile_photo_s3_endpoint=value("PROFILE_PHOTO_S3_ENDPOINT", ""),
         notification_retention_days=int(value("AUT_11_RETENTION_DAYS", "30")),
         notification_max_retries=int(value("NOTIFICATION_MAX_RETRIES", "3")),
+        sanction_max_suspension_days=int(
+            value("CAT_16_MAX_SUSPENSION_DAYS", "365")
+        ),
         database_path=sqlite_path(value("DATABASE_URL", "sqlite:///./dev.db")),
         category_name_min_length=int(value("CAT_17_MIN_LENGTH", "2")),
         category_name_max_length=int(value("CAT_17_MAX_LENGTH", "80")),
@@ -299,6 +329,29 @@ def load_settings() -> Settings:
         catalog_default_page_size=int(value("CATALOG_DEFAULT_PAGE_SIZE", "20")),
         catalog_max_page_size=int(value("CATALOG_MAX_PAGE_SIZE", "100")),
         actor_token_ttl_seconds=int(value("ACTOR_TOKEN_TTL_SECONDS", "3600")),
+        commerce_download_url_minutes=int(value("COM_08_DOWNLOAD_URL_MINUTES", "300")),
+        commerce_s3_bucket=value("COMMERCE_S3_BUCKET", ""),
+        commerce_s3_region=value("COMMERCE_S3_REGION", "us-east-1"),
+        commerce_s3_endpoint=value("COMMERCE_S3_ENDPOINT", ""),
+        commerce_commission_rate=(
+            Decimal(value("COM_01_COMMISSION_PERCENT", "15")) / Decimal("100")
+        ),
+        commerce_producer_rate=(
+            Decimal(value("COM_02_PRODUCER_PERCENT", "85")) / Decimal("100")
+        ),
+        commerce_currency=value("COM_03_CURRENCY", "COP").strip().upper(),
+        commerce_payout_delay_days=int(value("COM_10_PAYOUT_DELAY_DAYS", "7")),
+        commerce_minimum_payout=int(value("COM_11_MINIMUM_PAYOUT", "200000")),
+        community_rating_min=int(value("COMU_01_MIN_RATING", "1")),
+        community_rating_max=int(value("COMU_01_MAX_RATING", "5")),
+        community_text_min_length=int(value("COMU_02_MIN_LENGTH", "10")),
+        community_text_max_length=int(value("COMU_02_MAX_LENGTH", "1000")),
+        community_unique_review=_as_bool(value("COMU_03_UNIQUE_REVIEW", "true")),
+        community_require_purchase=_as_bool(
+            value("COMU_04_REQUIRE_PURCHASE", "true")
+        ),
+        community_default_page_size=int(value("COMMUNITY_DEFAULT_PAGE_SIZE", "20")),
+        community_max_page_size=int(value("COMMUNITY_MAX_PAGE_SIZE", "100")),
         media_image_formats=_as_tuple(value("CAT_05_IMAGE_FORMATS", "jpg,png,webp")),
         media_video_formats=_as_tuple(value("CAT_07_VIDEO_FORMATS", "mp4,mov,webm")),
         media_max_image_bytes=int(value("CAT_06_MAX_IMAGE_BYTES", str(10 * 1024 * 1024))),
@@ -320,7 +373,7 @@ def load_settings() -> Settings:
         commerce_download_ttl_minutes=int(
             value("COM_08_DOWNLOAD_TTL_MINUTES", "10")
         ),
-        commerce_max_downloads=int(value("COM_09_MAX_DOWNLOADS", "3")),
+        commerce_max_downloads=int(value("COM_09_MAX_DOWNLOADS", "10")),
         commerce_download_signing_secret=value(
             "COMMERCE_DOWNLOAD_SIGNING_SECRET", ""
         ),
@@ -331,7 +384,6 @@ def load_settings() -> Settings:
         commerce_max_page_size=int(value("COMMERCE_MAX_PAGE_SIZE", "100")),
         commerce_commission_percentage=int(value("COM_01_COMMISSION_PERCENTAGE", "15")),
         commerce_producer_percentage=int(value("COM_02_PRODUCER_PERCENTAGE", "85")),
-        commerce_currency=value("COM_03_CURRENCY", "COP").strip().upper(),
         commerce_payout_days=int(value("COM_10_PAYOUT_DAYS", "15")),
         commerce_payout_minimum=int(value("COM_11_PAYOUT_MINIMUM", "50000")),
         commerce_order_ttl_minutes=int(value("COM_05_ORDER_TTL_MINUTES", "30")),

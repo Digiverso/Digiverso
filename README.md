@@ -79,10 +79,17 @@ Documentación funcional:
 
 | Método | Ruta | Descripción |
 |---|---|---|
+<<<<<<< HEAD
+| `GET` | `/api/v1/admin/community/parameters` | Parámetros vigentes, versión y validaciones |
+| `PUT` | `/api/v1/admin/community/parameters` | Validar y guardar una nueva versión |
+| `GET` | `/api/v1/admin/community/parameters/history` | Historial de versiones |
+| `GET` | `/api/v1/admin/community/parameters/history/{version}` | Detalle de una versión |
+=======
 | `GET` | `/api/v1/admin/community/parameters` | Parámetros vigentes, versión y validaciones (200) |
 | `PUT` | `/api/v1/admin/community/parameters` | Validar y guardar una nueva versión (200/400/403) |
 | `GET` | `/api/v1/admin/community/parameters/history` | Historial de versiones inmutables (200) |
 | `GET` | `/api/v1/admin/community/parameters/history/{version}` | Detalle de una versión (200/404) |
+>>>>>>> origin/development
 
 Requieren rol `administrador` o el alcance `admin.community.parameters.write`.
 Documentación funcional:

@@ -1,0 +1,161 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-10 Evidencia visual</title><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; background: #f4f7fb; color: #152238;
+           font-family: Segoe UI, Arial, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 30px; color: #0b3d67; }
+    h2 { margin: 30px 0 12px; font-size: 20px; color: #0b3d67; }
+    .meta { color: #52657a; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 10px;
+            padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e9f0; text-align: left; }
+    th { background: #eef3f8; color: #274b6d; }
+    .ok { color: #137333; font-weight: 700; }
+    .bad { color: #b3261e; font-weight: 700; }
+    pre { background: #111827; color: #d7e3f4; padding: 14px; border-radius: 8px;
+          overflow: auto; font-size: 12px; line-height: 1.35; max-height: 520px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px;
+             font-weight: 700; font-size: 12px; }
+    .badge-ok { background: #dff2e4; color: #137333; }
+    .badge-bad { background: #fde7e5; color: #b3261e; }
+    img { width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .case-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .status { font-size: 13px; color: #52657a; margin-bottom: 10px; }
+    .note { background: #fff7dd; border-left: 4px solid #e0a800; padding: 10px 14px;
+            border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+    </style></head><body>
+    <h1>HU-10 · Evidencia visual de testing</h1>
+    <div class="meta">Swagger UI ejecutado sobre instancia temporal de la API ·
+    2026-11-30 10:52:45</div>
+    <div class="note">Los productos de precondición —incluidos los 25 de paginación— se sembraron
+    con llamadas HTTP directas; todas las consultas verificadas se ejecutan en Swagger UI.
+    Se usan encabezados <code>X-Actor-*</code> explícitos para simular visitante y consumidor.</div>
+    <div class="grid">
+    <div class="card">
+      <div class="case-title">Ejecución de pruebas automatizadas · pytest</div>
+      <div class="status">Comando: tests/test_catalog_discovery_api.py + tests/test_catalog_search_domain.py · resultados nominales de HU-10</div>
+      <img src="00_pytest_report.png">
+    </div>
+    
+        <div class="card">
+          <div class="case-title">Precondición · Categoría Ilustración (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="01_categoria_ilustracion.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Categoría Educación (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="02_categoria_educacion.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Categoría Música (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="03_categoria_musica.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Categoría Paginación (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="04_categoria_paginacion.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 1 · Búsqueda por texto (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="05_busqueda_texto.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Búsqueda por sinónimo (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="06_busqueda_sinonimo.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Tolerancia a errores tipográficos (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="07_busqueda_typo.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 2 · Filtro por edad CAT-03 (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="08_filtro_edad.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Filtros combinados con AND (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="09_filtros_combinados.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Edad fuera de rango (422)</div>
+          <div class="status">Esperado: <b>422</b> ·
+          Obtenido: <b class="ok">422</b></div>
+          <img src="10_filtro_invalido.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 3 · Detalle no publicado para visitante (404)</div>
+          <div class="status">Esperado: <b>404</b> ·
+          Obtenido: <b class="ok">404</b></div>
+          <img src="11_detalle_no_publicado.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Detalle público sin datos privados (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="12_detalle_publico.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Licencia vigente da acceso al detalle (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="13_detalle_con_licencia.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 4 · Vitrina agrupada por categoría (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="14_vitrina.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 5 · Paginación página 1 (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="15_paginacion_1.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 5 · Paginación página 2 estable (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="16_paginacion_2.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Orden precio_desc (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="17_orden_precio.png">
+        </div>
+        </div>
+    </body></html>

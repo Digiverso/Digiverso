@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 import uuid
+import socket
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 from app.api.dependencies import get_auth_service
 from app.cache.auth_parameters import InMemoryAuthParametersCache
 from app.cache.category_tree import InMemoryCategoryTreeCache
+from app.cache.commerce_parameters import InMemoryCommerceParametersCache
+from app.cache.ratings import InMemoryRatingCache
 from app.cache.showcase import InMemoryShowcaseCache
 from app.core.config import Settings, load_settings
 from app.core.rate_limit import RateLimiter
@@ -24,17 +30,22 @@ from app.repository.auth_parameters import SQLiteAuthParameterRepository
 from app.repository.auth_repository import auth_repository
 from app.repository.categories import SQLiteCategoryRepository
 from app.repository.commerce import SQLiteCommerceRepository
+from app.repository.commerce_parameters import SQLiteCommerceParameterRepository
 from app.repository.database import Database
 from app.repository.email_repository import EmailDelivery
+from app.repository.events import InMemoryEventBus
 from app.repository.photo_storage import build_photo_storage
 from app.repository.products import SQLiteProductRepository
+from app.repository.reviews import SQLiteReviewRepository
 from app.services.auth_parameters import AuthParametersService
 from app.services.auth_service import AuthService
 from app.services.categories import CategoryService
 from app.services.commerce import CommerceService
+from app.services.commerce_parameters import CommerceParametersService
 from app.services.media import MediaService
 from app.services.products import ProductService
 from app.services.profile_service import ProfileService
+from app.services.reviews import ReviewService
 
 CATEGORIES_URL = "/api/v1/catalog/categories"
 PRODUCTS_URL = "/api/v1/catalog/products"
@@ -160,6 +171,24 @@ def auth_parameters_service(category_settings: Settings) -> AuthParametersServic
         cache=InMemoryAuthParametersCache(),
         settings=category_settings,
     )
+
+
+@pytest.fixture()
+def commerce_parameters_service(
+    category_settings: Settings,
+) -> CommerceParametersService:
+    database = Database(category_settings.database_path)
+    return CommerceParametersService(
+        repository=SQLiteCommerceParameterRepository(database),
+        audit_repository=SQLiteAuditRepository(database),
+        cache=InMemoryCommerceParametersCache(),
+        settings=category_settings,
+    )
+
+
+@pytest.fixture()
+def event_bus() -> InMemoryEventBus:
+    return InMemoryEventBus()
 
 
 # ---------------------------------------------------------------- HU-07
@@ -292,6 +321,28 @@ def commerce_service(
     )
 
 
+@pytest.fixture()
+def review_service(
+    category_settings: Settings,
+    product_service: ProductService,
+    commerce_service: CommerceService,
+    event_bus: InMemoryEventBus,
+    showcase_cache: InMemoryShowcaseCache,
+    clock: dict[str, datetime],
+) -> ReviewService:
+    database = Database(category_settings.database_path)
+    return ReviewService(
+        repository=SQLiteReviewRepository(database),
+        product_repository=product_service.repository,
+        purchase_gateway=commerce_service,
+        cache=InMemoryRatingCache(),
+        event_bus=event_bus,
+        settings=category_settings,
+        clock=lambda: clock["now"],
+        showcase_cache=showcase_cache,
+    )
+
+
 # ------------------------------------------------------------- compartido
 @pytest.fixture()
 def client(
@@ -301,6 +352,8 @@ def client(
     product_service: ProductService,
     media_service: MediaService,
     commerce_service: CommerceService,
+    review_service: ReviewService,
+    event_bus: InMemoryEventBus,
     category_settings: Settings,
 ) -> TestClient:
     auth_repository.reset()
@@ -315,6 +368,12 @@ def client(
         test_client.app.state.product_service = product_service
         test_client.app.state.media_service = media_service
         test_client.app.state.commerce_service = commerce_service
+        commerce_service.settings = (
+            test_client.app.state.commerce_parameters_service_v2.settings_view
+        )
+        test_client.app.state.notifications_service.clock = service.clock
+        commerce_service.notifier = test_client.app.state.notifications_service
+        test_client.app.state.review_service = review_service
         test_client.app.state.profile_service = ProfileService(
             repo=auth_repository,
             settings=category_settings,
@@ -323,3 +382,45 @@ def client(
         )
         yield test_client
     test_app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def playwright_api(playwright, client: TestClient):
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("127.0.0.1", 0))
+    sock.listen()
+    port = sock.getsockname()[1]
+    server = uvicorn.Server(
+        uvicorn.Config(
+            client.app,
+            host="127.0.0.1",
+            port=port,
+            lifespan="off",
+            log_level="error",
+            access_log=False,
+        )
+    )
+    thread = threading.Thread(
+        target=server.run, kwargs={"sockets": [sock]}, daemon=True
+    )
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started and thread.is_alive() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    if not server.started:
+        server.should_exit = True
+        thread.join(timeout=5)
+        sock.close()
+        raise RuntimeError("Uvicorn no pudo iniciar la API para Playwright.")
+
+    request_context = playwright.request.new_context(
+        base_url=f"http://127.0.0.1:{port}"
+    )
+    try:
+        yield request_context
+    finally:
+        request_context.dispose()
+        server.should_exit = True
+        thread.join(timeout=5)
+        sock.close()

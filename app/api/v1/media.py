@@ -35,7 +35,7 @@ _ERROR_RESPONSES = {
         "Recibe una imagen (CAT-05/CAT-06) o un video (CAT-07/CAT-08) en el campo "
         "`archivo` —también se acepta `file`—. Valida la firma binaria, el tamaño y "
         "el máximo de CAT-10, escanea el archivo antes de publicarlo y lo asocia "
-        "al producto. Solo el autor puede cargarlo."
+        "al producto. Devuelve el medio y `totalMedios`. Solo el autor puede cargarlo."
     ),
     responses=_ERROR_RESPONSES,
 )
@@ -66,9 +66,10 @@ async def upload_media(
         ),
         actor=actor,
     )
+    total_medios = len(service.list_medios(product_id))
     return ok(
         "Medio cargado correctamente.",
-        MediaUploadResponse.from_medio(product_id, medio),
+        MediaUploadResponse.from_medio(product_id, medio, total_medios=total_medios),
     )
 
 

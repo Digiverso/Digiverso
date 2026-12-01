@@ -18,10 +18,10 @@ from app.api.schemas import (
 from app.core.responses import ApiResponse, ok
 from app.services.reports import Principal, ReportService
 
-reports_router = APIRouter(prefix="/api/v1/catalog", tags=["Catálogo · Reportes"])
+reports_router = APIRouter(prefix="/api/v2/catalog", tags=["Catálogo · Reportes v2"])
 control_router = APIRouter(
-    prefix="/api/v1/catalog/publication-control",
-    tags=["Catálogo · Control de publicaciones"],
+    prefix="/api/v2/catalog/publication-control",
+    tags=["Catálogo · Control de publicaciones v2"],
 )
 
 _ERROR_RESPONSES = {

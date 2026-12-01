@@ -1,0 +1,40 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- D:\github\Digiverso\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\github\Digiverso
+plugins: anyio-4.16.0, playwright-0.10.0
+collecting ... collected 25 items
+
+tests/test_categories_api.py::test_crear_categoria_devuelve_201_y_sobre_estandar PASSED [  4%]
+tests/test_categories_api.py::test_crear_subcategoria_asigna_padre PASSED [  8%]
+tests/test_categories_api.py::test_nombre_duplicado_ignora_mayusculas_y_tildes PASSED [ 12%]
+tests/test_categories_api.py::test_mismo_nombre_bajo_distinto_padre_es_valido PASSED [ 16%]
+tests/test_categories_api.py::test_longitud_cat_17 PASSED                [ 20%]
+tests/test_categories_api.py::test_no_se_permite_ciclo_al_mover_padre_bajo_hijo PASSED [ 24%]
+tests/test_categories_api.py::test_no_se_permite_mover_una_categoria_bajo_si_misma PASSED [ 28%]
+tests/test_categories_api.py::test_padre_inexistente PASSED              [ 32%]
+tests/test_categories_api.py::test_patch_actualiza_campos_y_mueve_subarbol PASSED [ 36%]
+tests/test_categories_api.py::test_desactivar_con_productos_activos_devuelve_409 PASSED [ 40%]
+tests/test_categories_api.py::test_producto_activo_en_descendiente_tambien_bloquea PASSED [ 44%]
+tests/test_categories_api.py::test_desactivar_sin_productos_es_logico_y_se_audita PASSED [ 48%]
+tests/test_categories_api.py::test_consultar_arbol_anidado_y_solo_activo PASSED [ 52%]
+tests/test_categories_api.py::test_arbol_esta_ordenado_por_orden PASSED  [ 56%]
+tests/test_categories_api.py::test_cache_se_invalida_en_cada_escritura PASSED [ 60%]
+tests/test_categories_api.py::test_escritura_sin_permiso_devuelve_403 PASSED [ 64%]
+tests/test_categories_api.py::test_duplicado_al_renombar_devuelve_409 PASSED [ 68%]
+tests/test_categories_api.py::test_campos_desconocidos_son_rechazados PASSED [ 72%]
+tests/test_category_domain.py::test_normalizacion_elimina_tildes_mayusculas_y_espacios[Ilustraci\xf3n digital-ilustracion digital] PASSED [ 76%]
+tests/test_category_domain.py::test_normalizacion_elimina_tildes_mayusculas_y_espacios[  ILUSTRACION   DIGITAL -ilustracion digital] PASSED [ 80%]
+tests/test_category_domain.py::test_normalizacion_elimina_tildes_mayusculas_y_espacios[\xc1rte-arte] PASSED [ 84%]
+tests/test_category_domain.py::test_validacion_de_longitud_cat_17 PASSED [ 88%]
+tests/test_category_domain.py::test_orden_no_puede_ser_negativo PASSED   [ 92%]
+tests/test_category_domain.py::test_rutas_materializadas PASSED          [ 96%]
+tests/test_category_domain.py::test_deteccion_de_descendientes PASSED    [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\github\Digiverso\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 25 passed, 1 warning in 7.13s ========================

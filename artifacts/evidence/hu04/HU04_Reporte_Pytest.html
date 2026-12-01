@@ -1,0 +1,65 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-04 Reporte pytest</title><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; background: #f4f7fb; color: #152238;
+           font-family: Segoe UI, Arial, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 30px; color: #0b3d67; }
+    h2 { margin: 30px 0 12px; font-size: 20px; color: #0b3d67; }
+    .meta { color: #52657a; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 10px;
+            padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e9f0; text-align: left; }
+    th { background: #eef3f8; color: #274b6d; }
+    .ok { color: #137333; font-weight: 700; }
+    .bad { color: #b3261e; font-weight: 700; }
+    pre { background: #111827; color: #d7e3f4; padding: 14px; border-radius: 8px;
+          overflow: auto; font-size: 12px; line-height: 1.35; max-height: 520px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px;
+             font-weight: 700; font-size: 12px; }
+    .badge-ok { background: #dff2e4; color: #137333; }
+    .badge-bad { background: #fde7e5; color: #b3261e; }
+    img { width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .case-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .status { font-size: 13px; color: #52657a; margin-bottom: 10px; }
+    .note { background: #fff7dd; border-left: 4px solid #e0a800; padding: 10px 14px;
+            border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+    </style></head><body>
+    <h1>HU-04 · Roles y permisos</h1>
+    <div class="meta">Evidencia de ejecución · 2026-11-30 08:29:55 ·
+    Comando: <code>D:\github\Digiverso\.venv\Scripts\python.exe -m pytest tests/test_roles_permissions_api.py -v --tb=short</code></div>
+    <div class="card">
+      <table><tr><th>Caso</th><th>Resultado</th><th>Prueba</th></tr><tr><td>Caso 1 · Asignación válida y auditoría</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_asignacion_valida_actualiza_rol_y_audita</td></tr><tr><td>Caso 2 · Rol no permitido (400)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_rol_no_permitido_devuelve_400_y_no_cambia</td></tr><tr><td>Caso 3 · Consumidor sin permiso (403)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_consumidor_con_cabeceras_no_puede_asignar_roles</td></tr><tr><td>Criterio · Sesión no se eleva con cabeceras</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_sesion_de_consumidor_no_puede_elevarse_con_cabeceras</td></tr><tr><td>Criterio · Token inválido no cae en admin (401)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_token_invalido_no_cae_en_administrador_por_defecto</td></tr><tr><td>Caso 5 · Último administrador protegido (409)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_ultimo_administrador_no_puede_ser_degradado</td></tr><tr><td>Criterio · Asignación idempotente</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_asignacion_idempotente_no_duplica_cambio</td></tr><tr><td>Caso 4 · Permisos efectivos de productor (200)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_consultar_permisos_de_productor</td></tr><tr><td>Criterio · Permisos sin token (401)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_consultar_permisos_sin_token_devuelve_401</td></tr><tr><td>Criterio · Scopes del token reflejan el rol</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_scopes_del_token_reflejan_el_rol_vigente</td></tr><tr><td>Criterio · Validador interno permite a administrador</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_validador_interno_permite_a_administrador</td></tr><tr><td>Criterio · Validador interno deniega y audita</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_roles_permissions_api.py::test_validador_interno_deniega_y_audita_a_consumidor</td></tr></table>
+      <p class="ok">PASSED: 12 · <span class="bad">FAILED/ERROR: 0</span></p>
+    </div>
+    <h2>Salida completa de pytest</h2>
+    <pre>============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- D:\github\Digiverso\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\github\Digiverso
+plugins: anyio-4.16.0, playwright-0.10.0
+collecting ... collected 12 items
+
+tests/test_roles_permissions_api.py::test_asignacion_valida_actualiza_rol_y_audita PASSED [  8%]
+tests/test_roles_permissions_api.py::test_rol_no_permitido_devuelve_400_y_no_cambia PASSED [ 16%]
+tests/test_roles_permissions_api.py::test_consumidor_con_cabeceras_no_puede_asignar_roles PASSED [ 25%]
+tests/test_roles_permissions_api.py::test_sesion_de_consumidor_no_puede_elevarse_con_cabeceras PASSED [ 33%]
+tests/test_roles_permissions_api.py::test_token_invalido_no_cae_en_administrador_por_defecto PASSED [ 41%]
+tests/test_roles_permissions_api.py::test_ultimo_administrador_no_puede_ser_degradado PASSED [ 50%]
+tests/test_roles_permissions_api.py::test_asignacion_idempotente_no_duplica_cambio PASSED [ 58%]
+tests/test_roles_permissions_api.py::test_consultar_permisos_de_productor PASSED [ 66%]
+tests/test_roles_permissions_api.py::test_consultar_permisos_sin_token_devuelve_401 PASSED [ 75%]
+tests/test_roles_permissions_api.py::test_scopes_del_token_reflejan_el_rol_vigente PASSED [ 83%]
+tests/test_roles_permissions_api.py::test_validador_interno_permite_a_administrador PASSED [ 91%]
+tests/test_roles_permissions_api.py::test_validador_interno_deniega_y_audita_a_consumidor PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\github\Digiverso\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 12 passed, 1 warning in 4.69s ========================
+</pre>
+    </body></html>

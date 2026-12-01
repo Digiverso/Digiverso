@@ -6,3 +6,4 @@ __pycache__/
 .pytest_cache/
 dev.db
 uploads/
+/docs/informe_apis_por_historia.md

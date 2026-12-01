@@ -21,7 +21,7 @@ class CommerceParameterValidationSchema(BaseModel):
     minimo: int | None = None
     maximo: int | None = None
     requerido: bool = True
-    permitidos: list[str] = Field(default_factory=list)
+    permitidos: list[str] = Field(default_factory=list, alias="valoresPermitidos")
 
 
 class CommerceParameterDetail(BaseModel):

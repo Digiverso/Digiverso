@@ -1,0 +1,203 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-08 Evidencia visual</title><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; background: #f4f7fb; color: #152238;
+           font-family: Segoe UI, Arial, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 30px; color: #0b3d67; }
+    h2 { margin: 30px 0 12px; font-size: 20px; color: #0b3d67; }
+    .meta { color: #52657a; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 10px;
+            padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e9f0; text-align: left; }
+    th { background: #eef3f8; color: #274b6d; }
+    .ok { color: #137333; font-weight: 700; }
+    .bad { color: #b3261e; font-weight: 700; }
+    pre { background: #111827; color: #d7e3f4; padding: 14px; border-radius: 8px;
+          overflow: auto; font-size: 12px; line-height: 1.35; max-height: 520px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px;
+             font-weight: 700; font-size: 12px; }
+    .badge-ok { background: #dff2e4; color: #137333; }
+    .badge-bad { background: #fde7e5; color: #b3261e; }
+    img { width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .case-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .status { font-size: 13px; color: #52657a; margin-bottom: 10px; }
+    .note { background: #fff7dd; border-left: 4px solid #e0a800; padding: 10px 14px;
+            border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+    </style></head><body>
+    <h1>HU-08 · Evidencia visual de testing</h1>
+    <div class="meta">Swagger UI ejecutado sobre instancia temporal de la API ·
+    2026-11-30 09:49:47</div>
+    <div class="note">El productor se simula con <code>X-Actor-*</code>. La licencia del caso 5 se siembra
+    directamente en la base temporal porque HU-15 aún no expone endpoint de licencias; la conservación
+    tras archivar se verifica en Swagger y en pytest.</div>
+    <div class="grid">
+    <div class="card">
+      <div class="case-title">Ejecución de pruebas automatizadas · pytest</div>
+      <div class="status">Comando: tests/test_products_api.py + tests/test_product_domain.py · resultados nominales de HU-08</div>
+      <img src="00_pytest_report.png">
+    </div>
+    
+        <div class="card">
+          <div class="case-title">Precondición · Categoría activa (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="01_crear_categoria.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 1 · Crear producto válido en borrador (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="02_crear_producto.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · autorId del cuerpo se ignora (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="03_autor_ignorado.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 2 · Precio 3000 COP bajo el mínimo (422)</div>
+          <div class="status">Esperado: <b>422</b> ·
+          Obtenido: <b class="ok">422</b></div>
+          <img src="04_precio_bajo.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 3 · Otro productor intenta editar (403)</div>
+          <div class="status">Esperado: <b>403</b> ·
+          Obtenido: <b class="ok">403</b></div>
+          <img src="05_editar_ajeno.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Productor edita su producto (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="06_editar_propio.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Producto sin imágenes (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="07_producto_sin_imagenes.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 4 · Enviar sin imágenes (422)</div>
+          <div class="status">Esperado: <b>422</b> ·
+          Obtenido: <b class="ok">422</b></div>
+          <img src="08_enviar_sin_imagenes.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 4 · Sigue en borrador tras el rechazo (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="09_sigue_borrador.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Enviar con imágenes a revisión (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="10_enviar_a_revision.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Segundo envío a revisión (409)</div>
+          <div class="status">Esperado: <b>409</b> ·
+          Obtenido: <b class="ok">409</b></div>
+          <img src="11_transicion_invalida.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Criterio · Editar en revisión no permitido (409)</div>
+          <div class="status">Esperado: <b>409</b> ·
+          Obtenido: <b class="ok">409</b></div>
+          <img src="12_editar_en_revision.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Producto con licencia (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="13_producto_licencia.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Archivar para publicar (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="14_archivar_para_publicar.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Reactivar sin cambios publica (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="15_reactivar_publica.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 5 · Vitrina con licencia activa (total 1)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="16_vitrina_antes.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 5 · Archivar conserva licencias (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="17_archivar_con_licencia.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 5 · Vitrina sin el producto archivado (total 0)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="18_vitrina_despues.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Producto para reactivar con cambios (201)</div>
+          <div class="status">Esperado: <b>201</b> ·
+          Obtenido: <b class="ok">201</b></div>
+          <img src="19_producto_cambios.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Precondición · Archivar producto (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="20_archivar_cambios.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 6 · Modificar producto archivado (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="21_editar_archivado.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 6 · Reactivar con cambios envía a revisión (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="22_reactivar_con_cambios.png">
+        </div>
+        
+        <div class="card">
+          <div class="case-title">Caso 6 · Estado final en_revision (200)</div>
+          <div class="status">Esperado: <b>200</b> ·
+          Obtenido: <b class="ok">200</b></div>
+          <img src="23_estado_final.png">
+        </div>
+        </div>
+    </body></html>

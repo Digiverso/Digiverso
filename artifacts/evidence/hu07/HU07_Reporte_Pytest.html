@@ -1,0 +1,78 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-07 Reporte pytest</title><style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 32px; background: #f4f7fb; color: #152238;
+           font-family: Segoe UI, Arial, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 30px; color: #0b3d67; }
+    h2 { margin: 30px 0 12px; font-size: 20px; color: #0b3d67; }
+    .meta { color: #52657a; font-size: 13px; margin-bottom: 18px; }
+    .card { background: #fff; border: 1px solid #d9e2ec; border-radius: 10px;
+            padding: 18px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(20,40,70,.05); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e3e9f0; text-align: left; }
+    th { background: #eef3f8; color: #274b6d; }
+    .ok { color: #137333; font-weight: 700; }
+    .bad { color: #b3261e; font-weight: 700; }
+    pre { background: #111827; color: #d7e3f4; padding: 14px; border-radius: 8px;
+          overflow: auto; font-size: 12px; line-height: 1.35; max-height: 520px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px;
+             font-weight: 700; font-size: 12px; }
+    .badge-ok { background: #dff2e4; color: #137333; }
+    .badge-bad { background: #fde7e5; color: #b3261e; }
+    img { width: 100%; height: auto; border: 1px solid #d9e2ec; border-radius: 8px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .case-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .status { font-size: 13px; color: #52657a; margin-bottom: 10px; }
+    .note { background: #fff7dd; border-left: 4px solid #e0a800; padding: 10px 14px;
+            border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+    </style></head><body>
+    <h1>HU-07 · Gestión de categorías</h1>
+    <div class="meta">Evidencia de ejecución · 2026-11-30 09:35:09 ·
+    Comando: <code>D:\github\Digiverso\.venv\Scripts\python.exe -m pytest tests/test_categories_api.py tests/test_category_domain.py -v --tb=short</code></div>
+    <div class="card">
+      <table><tr><th>Caso</th><th>Resultado</th><th>Prueba</th></tr><tr><td>Caso 1 · Crear categoría (201)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_crear_categoria_devuelve_201_y_sobre_estandar</td></tr><tr><td>Criterio · Subcategoría con padre</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_crear_subcategoria_asigna_padre</td></tr><tr><td>Caso 2 · Nombre duplicado normalizado (409)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_nombre_duplicado_ignora_mayusculas_y_tildes</td></tr><tr><td>Criterio · Mismo nombre bajo otro padre</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_mismo_nombre_bajo_distinto_padre_es_valido</td></tr><tr><td>Criterio · Longitud CAT-17</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_longitud_cat_17</td></tr><tr><td>Caso 3 · Ciclo en jerarquía (400)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_no_se_permite_ciclo_al_mover_padre_bajo_hijo</td></tr><tr><td>Criterio · Categoría bajo sí misma (400)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_no_se_permite_mover_una_categoria_bajo_si_misma</td></tr><tr><td>Criterio · Padre inexistente (400)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_padre_inexistente</td></tr><tr><td>Criterio · PATCH mueve subárbol (200)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_patch_actualiza_campos_y_mueve_subarbol</td></tr><tr><td>Caso 4 · Productos activos bloquean (409)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_desactivar_con_productos_activos_devuelve_409</td></tr><tr><td>Criterio · Producto en descendiente (409)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_producto_activo_en_descendiente_tambien_bloquea</td></tr><tr><td>Criterio · Desactivación lógica y auditoría</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_desactivar_sin_productos_es_logico_y_se_audita</td></tr><tr><td>Caso 5 · Árbol anidado y solo activo (200)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_consultar_arbol_anidado_y_solo_activo</td></tr><tr><td>Criterio · Árbol ordenado por orden</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_arbol_esta_ordenado_por_orden</td></tr><tr><td>Criterio · Caché del árbol invalidada</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_cache_se_invalida_en_cada_escritura</td></tr><tr><td>Criterio · Escritura sin permiso (403)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_escritura_sin_permiso_devuelve_403</td></tr><tr><td>Criterio · Duplicado al renombrar (409)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_duplicado_al_renombar_devuelve_409</td></tr><tr><td>Criterio · Campos desconocidos (422)</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_categories_api.py::test_campos_desconocidos_son_rechazados</td></tr><tr><td>Dominio · Normalización de nombres</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_category_domain.py::test_normalizacion_elimina_tildes_mayusculas_y_espacios[Ilustraci\xf3n digital-ilustracion digital]</td></tr><tr><td>Dominio · Normalización de nombres</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_category_domain.py::test_normalizacion_elimina_tildes_mayusculas_y_espacios[  ILUSTRACION   DIGITAL -ilustracion digital]</td></tr><tr><td>Dominio · Normalización de nombres</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_category_domain.py::test_normalizacion_elimina_tildes_mayusculas_y_espacios[\xc1rte-arte]</td></tr><tr><td>Dominio · Validación CAT-17</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_category_domain.py::test_validacion_de_longitud_cat_17</td></tr><tr><td>Dominio · Orden no negativo</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_category_domain.py::test_orden_no_puede_ser_negativo</td></tr><tr><td>Dominio · Rutas materializadas</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_category_domain.py::test_rutas_materializadas</td></tr><tr><td>Dominio · Detección de descendientes</td><td><span class='badge badge-ok'>PASSED</span></td><td>tests/test_category_domain.py::test_deteccion_de_descendientes</td></tr></table>
+      <p class="ok">PASSED: 25 · <span class="bad">FAILED/ERROR: 0</span></p>
+    </div>
+    <h2>Salida completa de pytest</h2>
+    <pre>============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- D:\github\Digiverso\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\github\Digiverso
+plugins: anyio-4.16.0, playwright-0.10.0
+collecting ... collected 25 items
+
+tests/test_categories_api.py::test_crear_categoria_devuelve_201_y_sobre_estandar PASSED [  4%]
+tests/test_categories_api.py::test_crear_subcategoria_asigna_padre PASSED [  8%]
+tests/test_categories_api.py::test_nombre_duplicado_ignora_mayusculas_y_tildes PASSED [ 12%]
+tests/test_categories_api.py::test_mismo_nombre_bajo_distinto_padre_es_valido PASSED [ 16%]
+tests/test_categories_api.py::test_longitud_cat_17 PASSED                [ 20%]
+tests/test_categories_api.py::test_no_se_permite_ciclo_al_mover_padre_bajo_hijo PASSED [ 24%]
+tests/test_categories_api.py::test_no_se_permite_mover_una_categoria_bajo_si_misma PASSED [ 28%]
+tests/test_categories_api.py::test_padre_inexistente PASSED              [ 32%]
+tests/test_categories_api.py::test_patch_actualiza_campos_y_mueve_subarbol PASSED [ 36%]
+tests/test_categories_api.py::test_desactivar_con_productos_activos_devuelve_409 PASSED [ 40%]
+tests/test_categories_api.py::test_producto_activo_en_descendiente_tambien_bloquea PASSED [ 44%]
+tests/test_categories_api.py::test_desactivar_sin_productos_es_logico_y_se_audita PASSED [ 48%]
+tests/test_categories_api.py::test_consultar_arbol_anidado_y_solo_activo PASSED [ 52%]
+tests/test_categories_api.py::test_arbol_esta_ordenado_por_orden PASSED  [ 56%]
+tests/test_categories_api.py::test_cache_se_invalida_en_cada_escritura PASSED [ 60%]
+tests/test_categories_api.py::test_escritura_sin_permiso_devuelve_403 PASSED [ 64%]
+tests/test_categories_api.py::test_duplicado_al_renombar_devuelve_409 PASSED [ 68%]
+tests/test_categories_api.py::test_campos_desconocidos_son_rechazados PASSED [ 72%]
+tests/test_category_domain.py::test_normalizacion_elimina_tildes_mayusculas_y_espacios[Ilustraci\xf3n digital-ilustracion digital] PASSED [ 76%]
+tests/test_category_domain.py::test_normalizacion_elimina_tildes_mayusculas_y_espacios[  ILUSTRACION   DIGITAL -ilustracion digital] PASSED [ 80%]
+tests/test_category_domain.py::test_normalizacion_elimina_tildes_mayusculas_y_espacios[\xc1rte-arte] PASSED [ 84%]
+tests/test_category_domain.py::test_validacion_de_longitud_cat_17 PASSED [ 88%]
+tests/test_category_domain.py::test_orden_no_puede_ser_negativo PASSED   [ 92%]
+tests/test_category_domain.py::test_rutas_materializadas PASSED          [ 96%]
+tests/test_category_domain.py::test_deteccion_de_descendientes PASSED    [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\github\Digiverso\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 25 passed, 1 warning in 7.13s ========================
+</pre>
+    </body></html>

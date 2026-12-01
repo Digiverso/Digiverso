@@ -1,0 +1,26 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- D:\github\Digiverso\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\github\Digiverso
+plugins: anyio-4.16.0, playwright-0.10.0
+collecting ... collected 11 items
+
+tests/test_auth_session.py::test_login_emite_tokens_rs256_y_expiracion PASSED [  9%]
+tests/test_auth_session.py::test_bloqueo_transitorio_por_intentos_fallidos PASSED [ 18%]
+tests/test_auth_session.py::test_cuenta_se_desbloquea_despues_de_la_vigencia PASSED [ 27%]
+tests/test_auth_session.py::test_logout_revoca_el_refresh_token PASSED   [ 36%]
+tests/test_auth_session.py::test_refresh_rota_el_token_y_emite_otra_sesion PASSED [ 45%]
+tests/test_auth_session.py::test_recuperacion_con_correo_inexistente_es_generica PASSED [ 54%]
+tests/test_auth_session.py::test_token_de_recuperacion_expirado_no_cambia_la_contrasena PASSED [ 63%]
+tests/test_auth_session.py::test_reset_exitoso_actualiza_contrasena_y_revoca_sesiones PASSED [ 72%]
+tests/test_auth_session.py::test_reset_con_contrasena_debil_no_consume_el_token PASSED [ 81%]
+tests/test_auth_session.py::test_plantilla_de_recuperacion_incluye_enlace_y_vigencia PASSED [ 90%]
+tests/test_auth_session.py::test_openapi_documenta_los_endpoints_hu02 PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\github\Digiverso\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 11 passed, 1 warning in 7.17s ========================

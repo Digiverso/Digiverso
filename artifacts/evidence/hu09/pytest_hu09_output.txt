@@ -1,0 +1,36 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.4, pytest-9.2.0, pluggy-1.7.0 -- D:\github\Digiverso\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\github\Digiverso
+plugins: anyio-4.16.0, playwright-0.10.0
+collecting ... collected 21 items
+
+tests/test_media_api.py::test_cargar_imagen_valida_devuelve_201_con_medio_asociado PASSED [  4%]
+tests/test_media_api.py::test_cargar_video_valido_y_campo_file_alternativo PASSED [  9%]
+tests/test_media_api.py::test_formato_no_permitido_devuelve_400 PASSED   [ 14%]
+tests/test_media_api.py::test_extension_enganosa_devuelve_400 PASSED     [ 19%]
+tests/test_media_api.py::test_archivo_demasiado_grande_devuelve_413 PASSED [ 23%]
+tests/test_media_api.py::test_eliminar_medio_ajeno_devuelve_403 PASSED   [ 28%]
+tests/test_media_api.py::test_cargar_en_producto_ajeno_devuelve_403 PASSED [ 33%]
+tests/test_media_api.py::test_superar_maximo_de_medios_devuelve_409 PASSED [ 38%]
+tests/test_media_api.py::test_eliminar_medio_propio_reordena_restantes PASSED [ 42%]
+tests/test_media_api.py::test_archivo_rechazado_por_escaneo_no_se_asocia PASSED [ 47%]
+tests/test_media_api.py::test_medios_requieren_estado_editable PASSED    [ 52%]
+tests/test_media_api.py::test_sin_archivo_devuelve_400 PASSED            [ 57%]
+tests/test_media_api.py::test_carga_y_eliminacion_se_auditan PASSED      [ 61%]
+tests/test_media_api.py::test_cargar_medio_invalida_la_vitrina_de_hu10 PASSED [ 66%]
+tests/test_media_domain.py::test_firma_binaria_por_formato_cat_05_y_cat_07 PASSED [ 71%]
+tests/test_media_domain.py::test_gif_no_esta_permitido_cat_05 PASSED     [ 76%]
+tests/test_media_domain.py::test_extension_o_mime_incoherentes_se_rechazan PASSED [ 80%]
+tests/test_media_domain.py::test_tamano_maximo_cat_06_devuelve_413 PASSED [ 85%]
+tests/test_media_domain.py::test_cantidad_maxima_cat_10_devuelve_409 PASSED [ 90%]
+tests/test_media_domain.py::test_borrado_logico_reordena_los_restantes PASSED [ 95%]
+tests/test_media_domain.py::test_scanner_rechaza_eicar_y_ejecutables PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\github\Digiverso\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 21 passed, 1 warning in 7.19s ========================
