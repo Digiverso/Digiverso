@@ -2,8 +2,8 @@
 
 Se mantiene en memoria, igual que la bandeja de notificaciones (HU-05):
 los suscriptores pueden consultar los eventos emitidos y las pruebas pueden
-verificar ``product.reviewed`` (HU-11) o ``review.created`` (HU-18) sin
-depender de un broker externo.
+verificar ``product.reviewed`` (HU-11), ``review.created`` (HU-18) y
+los eventos de reportes/sanciones (HU-12) sin depender de un broker externo.
 """
 
 from __future__ import annotations

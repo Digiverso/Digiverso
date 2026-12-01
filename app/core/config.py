@@ -170,6 +170,10 @@ class Settings:
     community_default_page_size: int = 20
     community_max_page_size: int = 100
 
+    # Catálogo · reportes y sanciones (HU-12). CAT-16 fija la duración por
+    # defecto de una suspensión temporal cuando el administrador no la indica.
+    report_suspension_days: int = 7  # CAT-16
+
     # Comercio · licencias y descargas (HU-15). COM-08 y COM-09 no tenían valor
     # normativo en el repositorio: se fijan aquí y se sobreescriben desde .env.
     commerce_download_ttl_minutes: int = 10  # COM-08
@@ -186,6 +190,9 @@ class Settings:
     commerce_currency: str = "COP"  # COM-03
     commerce_payout_days: int = 15  # COM-10
     commerce_payout_minimum: int = 50000  # COM-11
+    commerce_order_ttl_minutes: int = 30
+    commerce_webhook_secret: str = "digiverso-webhook-dev"
+    commerce_gateway_url_base: str = "https://pagos.digiverso.test/checkout"
 
     @property
     def media_max_read_bytes(self) -> int:
@@ -309,6 +316,7 @@ def load_settings() -> Settings:
         community_unique_review=_as_bool(value("COMU_03_UNIQUE_REVIEW", "true")),
         community_default_page_size=int(value("COMMUNITY_DEFAULT_PAGE_SIZE", "20")),
         community_max_page_size=int(value("COMMUNITY_MAX_PAGE_SIZE", "100")),
+        report_suspension_days=int(value("CAT_16_SUSPENSION_DAYS", "7")),
         commerce_download_ttl_minutes=int(
             value("COM_08_DOWNLOAD_TTL_MINUTES", "10")
         ),
@@ -326,6 +334,11 @@ def load_settings() -> Settings:
         commerce_currency=value("COM_03_CURRENCY", "COP").strip().upper(),
         commerce_payout_days=int(value("COM_10_PAYOUT_DAYS", "15")),
         commerce_payout_minimum=int(value("COM_11_PAYOUT_MINIMUM", "50000")),
+        commerce_order_ttl_minutes=int(value("COM_05_ORDER_TTL_MINUTES", "30")),
+        commerce_webhook_secret=value("COM_WEBHOOK_SECRET", "digiverso-webhook-dev"),
+        commerce_gateway_url_base=value(
+            "COM_GATEWAY_URL_BASE", "https://pagos.digiverso.test/checkout"
+        ),
     )
 
 

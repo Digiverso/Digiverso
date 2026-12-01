@@ -5,8 +5,9 @@ API del marketplace Digiverso. Incluye los módulos **Autenticación**
 y parametrización HU-06/FUN-16), **Catálogo · Categorías**
 (HU-07, FUN-17 a FUN-20), **Catálogo · Productos** (HU-08, FUN-21 a FUN-25),
 **Catálogo · Medios del producto** (HU-09, FUN-26 y FUN-27),
-**Catálogo · Búsqueda, vitrina y detalle** (HU-10, FUN-28 a FUN-31) y
-**Catálogo · Control de publicaciones** (HU-11, FUN-32 a FUN-34 y FUN-38) y
+**Catálogo · Búsqueda, vitrina y detalle** (HU-10, FUN-28 a FUN-31),
+**Catálogo · Control de publicaciones** (HU-11, FUN-32 a FUN-34 y FUN-38),
+**Catálogo · Reportes y sanciones** (HU-12, FUN-35 a FUN-37) y
 **Comercio · Licencia, descarga e historial** (HU-15, FUN-44 a FUN-47).
 
 ## Instalación y ejecución
@@ -74,6 +75,19 @@ Requieren rol `administrador` o el alcance `admin.auth.parameters.write`.
 Documentación funcional:
 [`docs/HU-06_parametrizacion_de_autenticacion.md`](docs/HU-06_parametrizacion_de_autenticacion.md).
 
+## Endpoints de parámetros de comunidad
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/api/v1/admin/community/parameters` | Parámetros vigentes, versión y validaciones (200) |
+| `PUT` | `/api/v1/admin/community/parameters` | Validar y guardar una nueva versión (200/400/403) |
+| `GET` | `/api/v1/admin/community/parameters/history` | Historial de versiones inmutables (200) |
+| `GET` | `/api/v1/admin/community/parameters/history/{version}` | Detalle de una versión (200/404) |
+
+Requieren rol `administrador` o el alcance `admin.community.parameters.write`.
+Documentación funcional:
+[`docs/HU-21_parametrizacion_de_comunidad.md`](docs/HU-21_parametrizacion_de_comunidad.md).
+
 ## Endpoints de categorías
 
 | Método | Ruta | Descripción |
@@ -133,6 +147,22 @@ Documentación funcional:
 La compra se valida con un adaptador local sobre licencias vigentes mientras
 Comercio no exponga su API interna. Documentación funcional:
 [`docs/HU-18_resenas_y_calificaciones.md`](docs/HU-18_resenas_y_calificaciones.md).
+
+## Endpoints de reportes y sanciones
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/v1/catalog/reports` | Reportar producto, reseña o usuario con motivo CAT-14 y evidencia (201/400/409) |
+| `GET` | `/api/v1/catalog/publication-control/reports` | Cola de reportes con filtros (200/403) |
+| `GET` | `/api/v1/catalog/publication-control/reports/{id}` | Detalle del reporte (200/403/404) |
+| `PATCH` | `/api/v1/catalog/publication-control/reports/{id}` | Desestimar o sancionar (200/400/403/404/409) |
+| `POST` | `/api/v1/catalog/publication-control/sanctions` | Aplicar sanción CAT-15 con días CAT-16 (201/400/403) |
+| `GET` | `/api/v1/catalog/publication-control/sanctions` | Historial de sanciones (200/403) |
+
+La evidencia se almacena con acceso restringido y la identidad del reportante no
+se expone en las respuestas. Las decisiones se auditan y notifican a las partes.
+Documentación funcional:
+[`docs/HU-12_reportes_y_sanciones.md`](docs/HU-12_reportes_y_sanciones.md).
 
 ## Endpoints de control de publicaciones
 
