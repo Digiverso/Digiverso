@@ -186,6 +186,17 @@ class Settings:
     media_storage_dir: Path = Path("uploads/media")
     media_url_base: str = "https://cdn.digiverso.com/products"
 
+    # Comunidad · reseñas y calificaciones (HU-18). COMU-01 fija el rango y
+    # COMU-02 no traía longitudes explícitas: se fijan aquí y son sobreescribibles.
+    community_rating_min: int = 1  # COMU-01
+    community_rating_max: int = 5  # COMU-01
+    community_text_min_length: int = 10  # COMU-02
+    community_text_max_length: int = 1000  # COMU-02
+    community_require_purchase: bool = True  # COMU-04
+    community_unique_review: bool = True  # COMU-03
+    community_default_page_size: int = 20
+    community_max_page_size: int = 100
+
     # Catálogo · reportes y sanciones (HU-12). CAT-16 fija la duración por
     # defecto de una suspensión temporal cuando el administrador no la indica.
     report_suspension_days: int = 7  # CAT-16
@@ -206,6 +217,9 @@ class Settings:
     commerce_producer_percentage: int = 85  # COM-02
     commerce_payout_days: int = 15  # COM-10
     commerce_payout_minimum: int = 50000  # COM-11
+    commerce_order_ttl_minutes: int = 30
+    commerce_webhook_secret: str = "digiverso-webhook-dev"
+    commerce_gateway_url_base: str = "https://pagos.digiverso.test/checkout"
 
     @property
     def media_max_read_bytes(self) -> int:
@@ -347,6 +361,14 @@ def load_settings() -> Settings:
         media_url_base=value(
             "MEDIA_URL_BASE", "https://cdn.digiverso.com/products"
         ).rstrip("/"),
+        community_rating_min=int(value("COMU_01_MIN_RATING", "1")),
+        community_rating_max=int(value("COMU_01_MAX_RATING", "5")),
+        community_text_min_length=int(value("COMU_02_MIN_LENGTH", "10")),
+        community_text_max_length=int(value("COMU_02_MAX_LENGTH", "1000")),
+        community_require_purchase=_as_bool(value("COMU_04_REQUIRE_PURCHASE", "true")),
+        community_unique_review=_as_bool(value("COMU_03_UNIQUE_REVIEW", "true")),
+        community_default_page_size=int(value("COMMUNITY_DEFAULT_PAGE_SIZE", "20")),
+        community_max_page_size=int(value("COMMUNITY_MAX_PAGE_SIZE", "100")),
         report_suspension_days=int(value("CAT_16_SUSPENSION_DAYS", "7")),
         commerce_download_ttl_minutes=int(
             value("COM_08_DOWNLOAD_TTL_MINUTES", "10")
@@ -364,6 +386,11 @@ def load_settings() -> Settings:
         commerce_producer_percentage=int(value("COM_02_PRODUCER_PERCENTAGE", "85")),
         commerce_payout_days=int(value("COM_10_PAYOUT_DAYS", "15")),
         commerce_payout_minimum=int(value("COM_11_PAYOUT_MINIMUM", "50000")),
+        commerce_order_ttl_minutes=int(value("COM_05_ORDER_TTL_MINUTES", "30")),
+        commerce_webhook_secret=value("COM_WEBHOOK_SECRET", "digiverso-webhook-dev"),
+        commerce_gateway_url_base=value(
+            "COM_GATEWAY_URL_BASE", "https://pagos.digiverso.test/checkout"
+        ),
     )
 
 

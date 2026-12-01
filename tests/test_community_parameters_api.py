@@ -5,8 +5,11 @@ Fixture propia: no modifica ``tests/conftest.py``, compartido con otras HU.
 
 from __future__ import annotations
 
+<<<<<<< HEAD
 import html
 import json
+=======
+>>>>>>> origin/development
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
@@ -27,6 +30,7 @@ SCOPE_HEADERS = {
 }
 
 
+<<<<<<< HEAD
 def _capture(page, filename: str, data: object) -> None:
     directory = (
         Path(__file__).resolve().parents[1] / "artifacts" / "evidence" / "hu21"
@@ -46,6 +50,8 @@ def _capture(page, filename: str, data: object) -> None:
     page.screenshot(path=str(directory / filename), full_page=True)
 
 
+=======
+>>>>>>> origin/development
 @pytest.fixture()
 def community_client(tmp_path: Path) -> Iterator[TestClient]:
     settings = Settings(
@@ -104,6 +110,7 @@ def test_consulta_devuelve_version_vigencia_y_validaciones(
     assert por_codigo["COMU-07"]["dependencias"]
 
 
+<<<<<<< HEAD
 def test_evidencia_playwright_actualizacion_historial_y_validacion(
     community_client: TestClient, page
 ) -> None:
@@ -159,6 +166,8 @@ def test_evidencia_playwright_actualizacion_historial_y_validacion(
     )
 
 
+=======
+>>>>>>> origin/development
 # Caso 2: actualización válida ----------------------------------------------
 def test_actualizacion_valida_crea_version_y_auditoria(
     community_client: TestClient,

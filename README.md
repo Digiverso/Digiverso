@@ -79,10 +79,17 @@ Documentación funcional:
 
 | Método | Ruta | Descripción |
 |---|---|---|
+<<<<<<< HEAD
 | `GET` | `/api/v1/admin/community/parameters` | Parámetros vigentes, versión y validaciones |
 | `PUT` | `/api/v1/admin/community/parameters` | Validar y guardar una nueva versión |
 | `GET` | `/api/v1/admin/community/parameters/history` | Historial de versiones |
 | `GET` | `/api/v1/admin/community/parameters/history/{version}` | Detalle de una versión |
+=======
+| `GET` | `/api/v1/admin/community/parameters` | Parámetros vigentes, versión y validaciones (200) |
+| `PUT` | `/api/v1/admin/community/parameters` | Validar y guardar una nueva versión (200/400/403) |
+| `GET` | `/api/v1/admin/community/parameters/history` | Historial de versiones inmutables (200) |
+| `GET` | `/api/v1/admin/community/parameters/history/{version}` | Detalle de una versión (200/404) |
+>>>>>>> origin/development
 
 Requieren rol `administrador` o el alcance `admin.community.parameters.write`.
 Documentación funcional:
@@ -136,6 +143,18 @@ Documentación funcional:
 Documentación funcional:
 [`docs/HU-10_busqueda_filtros_vitrina_y_detalle.md`](docs/HU-10_busqueda_filtros_vitrina_y_detalle.md).
 
+## Endpoints de reseñas y calificaciones
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/v1/community/products/{id}/reviews` | Publicar reseña verificada (201/400/403/404/409) |
+| `GET` | `/api/v1/community/products/{id}/reviews` | Consultar reseñas visibles paginadas (200) |
+| `GET` | `/api/v1/community/products/{id}/rating` | Consultar promedio, total y distribución (200) |
+
+La compra se valida con un adaptador local sobre licencias vigentes mientras
+Comercio no exponga su API interna. Documentación funcional:
+[`docs/HU-18_resenas_y_calificaciones.md`](docs/HU-18_resenas_y_calificaciones.md).
+
 ## Endpoints de reportes y sanciones
 
 | Método | Ruta | Descripción |
@@ -151,6 +170,7 @@ La evidencia se almacena con acceso restringido y la identidad del reportante no
 se expone en las respuestas. Las decisiones se auditan y notifican a las partes.
 Documentación funcional:
 [`docs/HU-12_reportes_y_sanciones.md`](docs/HU-12_reportes_y_sanciones.md).
+
 ## Endpoints de control de publicaciones
 
 | Método | Ruta | Descripción |
