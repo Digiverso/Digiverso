@@ -1,10 +1,10 @@
-"""Casos de uso FUN-44 a FUN-47: licencia, descarga e historial (HU-15)."""
+"""Casos de uso de comercio (HU-15/HU-16) y adaptador de compras para HU-18."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable
+from typing import Any, Callable, Protocol
 
 from app.core.config import Settings
 from app.domain.actor import Actor
@@ -474,3 +474,26 @@ class CommerceService:
                 f"{item['ventaId']},{item['ordenId']},{item['productId']},\"{producto}\",{item['monto']},{item['comision']},{item['neto']},{item['moneda']},{item['fecha']}"
             )
         return "\n".join(lines) + "\n"
+
+
+# ------------------------------------------------------------------ HU-18
+class PurchaseGateway(Protocol):
+    """Comprobación de compra/licencia del consumidor sobre un producto (COMU-04)."""
+
+    def tiene_compra(self, product_id: str, user_id: str) -> bool: ...
+
+
+class LicensePurchaseGateway:
+    """Implementación local basada en ``licencias.vigente = 1``.
+
+    HU-18 valida la compra contra Comercio por API interna. Este adaptador
+    resuelve la titularidad desde las licencias vigentes que registra Catálogo;
+    para conectar el microservicio real basta otra implementación del mismo
+    método ``tiene_compra``.
+    """
+
+    def __init__(self, product_repository: SQLiteProductRepository) -> None:
+        self.product_repository = product_repository
+
+    def tiene_compra(self, product_id: str, user_id: str) -> bool:
+        return self.product_repository.active_license_for(product_id, user_id) is not None

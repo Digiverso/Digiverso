@@ -26,6 +26,7 @@ from app.api.v1.notifications import router as notifications_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.products import router as products_router
 from app.api.v1.publication_control import router as publication_control_router
+from app.api.v1.reviews import router as reviews_router
 from app.api.v1.reports import control_router as publication_control_reports_router
 from app.api.v1.reports import reports_router
 from app.api.v1.showcase import router as showcase_router
@@ -34,6 +35,7 @@ from app.cache.auth_parameters import InMemoryAuthParametersCache
 from app.cache.catalog_parameters import InMemoryCatalogParametersCache
 from app.cache.category_tree import InMemoryCategoryTreeCache
 from app.cache.commerce_parameters import InMemoryCommerceParametersCache
+from app.cache.ratings import InMemoryRatingCache
 from app.cache.community_parameters import InMemoryCommunityParametersCache
 from app.cache.showcase import InMemoryShowcaseCache
 from app.core.config import Settings, get_settings, settings as default_settings
@@ -55,11 +57,12 @@ from app.repository.community_parameters import SQLiteCommunityParameterReposito
 from app.repository.database import Database
 from app.repository.photo_storage import build_photo_storage
 from app.repository.products import SQLiteProductRepository
+from app.repository.reviews import SQLiteReviewRepository
 from app.repository.reports import ReportRepository
 from app.services.auth_parameters import AuthParametersService
 from app.services.catalog_parameters import CatalogParametersService
 from app.services.categories import CategoryService
-from app.services.commerce import CommerceService
+from app.services.commerce import CommerceService, LicensePurchaseGateway
 from app.services.commerce_parameters import CommerceParametersService
 from app.services.community_parameters import (
     CommunityParametersService,
@@ -70,6 +73,7 @@ from app.services.notifications import NotificationService
 from app.services.orders import OrderService
 from app.services.products import ProductService
 from app.services.publication_control import PublicationControlService
+from app.services.reviews import ReviewService
 from app.services.profile_service import ProfileService
 from app.services.reports import ReportService
 
@@ -91,8 +95,11 @@ API REST de Digiverso con arquitectura de capas.
 - **Roles y permisos**: asignación de roles (AUT-09) y consulta/validación de permisos.
 - **Notificaciones**: preferencias, bandeja, lectura y cola de entrega (AUT-10/AUT-11).
 - **Administración**: consulta y actualización versionada de los parámetros de autenticación.
-- **Catálogo**: árbol de categorías, ciclo de vida de productos, medios del producto, búsqueda/vitrina, control de publicaciones (HU-11) y reportes/sanciones (HU-12).
-- **Comercio**: órdenes y pagos (HU-14), licencias de uso, descargas con URL firmada e historial de compras (HU-15).
+- **Catálogo**: árbol de categorías, ciclo de vida de productos, medios del producto, búsqueda/vitrina y control de publicaciones (HU-11).
+- **Comercio**: licencias de uso, descargas con URL firmada e historial de compras (HU-15).
+- **Comunidad**: reseñas verificadas, consulta paginada y calificación promedio (HU-18).
+- **Catálogo**: reportes y sanciones (HU-12).
+- **Comercio**: órdenes y pagos (HU-14).
 - **Parámetros de comercio**: consulta y actualización versionada de los parámetros de comisión, pagos y liquidaciones (HU-17).
 - **Root**: estado del servicio.
 
@@ -212,6 +219,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             settings=settings,
             clock=auth_service.clock,
             sender=build_notification_sender(settings),
+        )
+        application.state.rating_cache = InMemoryRatingCache()
+        application.state.review_service = ReviewService(
+            repository=SQLiteReviewRepository(database),
+            product_repository=product_repository,
+            purchase_gateway=LicensePurchaseGateway(product_repository),
+            cache=application.state.rating_cache,
+            event_bus=event_bus,
+            settings=settings,
+            showcase_cache=application.state.product_service.showcase_cache,
         )
         application.state.publication_control_service = PublicationControlService(
             repository=product_repository,
@@ -342,6 +359,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "description": "Búsqueda, filtros, vitrina por categoría y detalle público.",
             },
             {
+                "name": "Comunidad · Reseñas y calificaciones",
+                "description": (
+                    "Publicación de reseñas verificadas, consulta paginada y "
+                    "calificación promedio con distribución (HU-18)."
+                ),
+            },
+            {
                 "name": "Catálogo · Reportes",
                 "description": (
                     "Reportes de contenido (CAT-14) y sanciones (CAT-15/CAT-16) "
@@ -460,6 +484,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(products_router)
     application.include_router(media_router)
     application.include_router(showcase_router)
+    application.include_router(reviews_router)
     application.include_router(reports_router)
     application.include_router(publication_control_reports_router)
     application.include_router(publication_control_router)

@@ -20,6 +20,7 @@ from app.services.media import MediaService
 from app.services.notifications import NotificationService
 from app.services.products import ProductService
 from app.services.publication_control import PublicationControlService
+from app.services.reviews import ReviewService
 from app.services.reports import ReportService
 
 
@@ -41,6 +42,10 @@ def get_product_service(request: Request) -> ProductService:
 
 def get_media_service(request: Request) -> MediaService:
     return request.app.state.media_service
+
+
+def get_review_service(request: Request) -> ReviewService:
+    return request.app.state.review_service
 
 
 def get_report_service(request: Request) -> ReportService:
