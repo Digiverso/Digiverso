@@ -21,6 +21,9 @@ from app.api.v1.admin_commerce_parameters import (
 from app.api.v2.admin_commerce_parameters import (
     router as admin_commerce_parameters_router,
 )
+from app.api.v1.admin_community_parameters import (
+    router as admin_community_parameters_router,
+)
 from app.api.v1.admin_users import router as admin_users_router
 from app.api.v1.categories import router as categories_router
 from app.api.v1.commerce import router as commerce_router
@@ -39,6 +42,7 @@ from app.cache.auth_parameters import InMemoryAuthParametersCache
 from app.cache.catalog_parameters import InMemoryCatalogParametersCache
 from app.cache.category_tree import InMemoryCategoryTreeCache
 from app.cache.commerce_parameters import InMemoryCommerceParametersCache
+from app.cache.community_parameters import InMemoryCommunityParametersCache
 from app.cache.showcase import InMemoryShowcaseCache
 from app.cache.ratings import InMemoryRatingCache
 from app.core.config import Settings, get_settings, settings as default_settings
@@ -47,6 +51,7 @@ from app.domain.exceptions import CatalogError
 from app.repository.audit import SQLiteAuditRepository
 from app.repository.auth_parameters import SQLiteAuthParameterRepository
 from app.repository.commerce_parameters import SQLiteCommerceParameterRepository
+from app.repository.community_parameters import SQLiteCommunityParameterRepository
 from app.repository.email_repository import build_notification_sender
 from app.repository.events import InMemoryEventBus
 from app.repository.notifications import notification_repository
@@ -66,6 +71,10 @@ from app.services.catalog_parameters import CatalogParametersService
 from app.services.categories import CategoryService
 from app.services.commerce import CommerceService
 from app.services.commerce_parameters import CommerceParametersService
+from app.services.community_parameters import (
+    CommunityParametersService,
+    bind_community_consumers,
+)
 from app.services.media import MediaService
 from app.services.notifications import NotificationService
 from app.services.products import ProductService
@@ -89,7 +98,7 @@ API REST de Digiverso con arquitectura de capas.
 ## Módulos
 
 - **Autenticación**: registro, verificación de correo, sesión y perfil de usuario.
-- **Comunidad**: seguimiento, feed de seguidos, intereses y recomendaciones.
+- **Comunidad**: seguimiento, feed, intereses, recomendaciones y parámetros versionados (HU-21).
 - **Roles y permisos**: asignación de roles (AUT-09) y consulta/validación de permisos.
 - **Notificaciones**: preferencias, bandeja, lectura y cola de entrega (AUT-10/AUT-11).
 - **Administración**: consulta y actualización versionada de los parámetros de autenticación.
@@ -169,6 +178,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # servicios creados después reciban la misma vista sin tocar sus líneas.
         settings = application.state.commerce_parameters_service.settings_view
         application.state.settings = settings
+        application.state.community_parameters_service = CommunityParametersService(
+            repository=SQLiteCommunityParameterRepository(database),
+            audit_repository=SQLiteAuditRepository(database),
+            cache=InMemoryCommunityParametersCache(),
+            settings=settings,
+        )
         auth_service = build_auth_service(
             settings,
             parameters=application.state.auth_parameters_service,
@@ -287,6 +302,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         event_bus.subscribe(
             "order.paid", application.state.commerce_service.handle_order_paid
         )
+        bind_community_consumers(
+            application, application.state.community_parameters_service
+        )
         yield
 
     application = FastAPI(
@@ -319,6 +337,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "description": (
                     "Consulta, validación, versionamiento e historial de los parámetros "
                     "COM-xx. Solo administradores con permiso explícito."
+                ),
+            },
+            {
+                "name": "Administración · Parámetros de comunidad",
+                "description": (
+                    "Consulta, validación, versionamiento e historial de parámetros "
+                    "COMU-xx para las funciones de comunidad."
                 ),
             },
             {
@@ -427,6 +452,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "/api/v1/auth",
                 "/api/v1/admin/auth/",
                 "/api/v1/admin/commerce/parameters",
+                "/api/v1/admin/community/",
                 "/api/v1/admin/users",
                 "/api/v1/users",
             )
@@ -468,6 +494,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(admin_catalog_parameters_router)
     application.include_router(admin_commerce_parameters_v1_router)
     application.include_router(admin_commerce_parameters_router)
+    application.include_router(admin_community_parameters_router)
     application.include_router(admin_users_router)
     application.include_router(users_router)
     application.include_router(notifications_router)

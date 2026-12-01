@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import html
+import json
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,6 +21,25 @@ from tests.conftest import PASSWORD, extraer_token, payload_registro
 COMUNIDAD_URL = "/api/v1/users/me/notifications/comunidad"
 BANDEJA_URL = "/api/v1/users/me/notifications"
 PREFERENCIAS_URL = "/api/v1/users/me/notification-preferences"
+
+
+def _capture(page, filename: str, data: object) -> None:
+    directory = (
+        Path(__file__).resolve().parents[1] / "artifacts" / "evidence" / "hu20"
+    )
+    directory.mkdir(parents=True, exist_ok=True)
+    safe_data = html.escape(json.dumps(data, ensure_ascii=False, indent=2))
+    page.set_content(
+        "<!doctype html><html lang='es'><meta charset='utf-8'>"
+        "<title>HU-20 - evidencia Playwright</title>"
+        "<style>body{font:16px Segoe UI,sans-serif;background:#f4f6fb;color:#17233c;"
+        "margin:40px}main{max-width:950px;margin:auto;background:white;padding:28px;"
+        "border-radius:12px;box-shadow:0 6px 24px #17233c22}h1{font-size:24px}"
+        "pre{white-space:pre-wrap;background:#f4f6fb;padding:18px;border-radius:8px}"
+        "</style><main><h1>HU-20 · Notificaciones de comunidad</h1>"
+        f"<pre>{safe_data}</pre></main></html>"
+    )
+    page.screenshot(path=str(directory / filename), full_page=True)
 
 
 class FakeNotificationSender:
@@ -128,6 +150,54 @@ def test_nuevo_seguidor_genera_notificacion_en_bandeja(
 
     general = client.get(BANDEJA_URL, headers=headers_de(client, "ana@example.com"))
     assert general.json()["data"]["total"] == 1
+
+
+def test_evidencia_playwright_notificacion_y_lectura(
+    client: TestClient,
+    email_gateway,
+    clock: dict[str, datetime],
+    playwright_api,
+    page,
+) -> None:
+    receptora = crear_cuenta(client, email_gateway, "hu20-receptora@example.com")
+    seguidor = crear_cuenta(client, email_gateway, "hu20-seguidor@example.com")
+    servicio = consumidor_de(client, clock)
+    creada = servicio.procesar_evento(
+        "user.followed",
+        {
+            "id": "hu20_evidencia_follow",
+            "seguidorId": seguidor,
+            "seguidoId": receptora,
+            "seguidorNombre": "Seguidor de evidencia",
+        },
+    )
+    assert creada is not None
+
+    cabeceras = headers_de(client, "hu20-receptora@example.com")
+    bandeja = playwright_api.get(COMUNIDAD_URL, headers=cabeceras)
+    assert bandeja.status == 200
+    assert bandeja.json()["data"]["items"][0]["id"] == creada.id
+
+    lectura = playwright_api.patch(
+        f"{BANDEJA_URL}/{creada.id}/read", headers=cabeceras
+    )
+    assert lectura.status == 200
+    actualizada = playwright_api.get(COMUNIDAD_URL, headers=cabeceras)
+    assert actualizada.status == 200
+    assert actualizada.json()["data"]["items"][0]["leida"] is True
+
+    _capture(
+        page,
+        "HU20_notificaciones_y_lectura.png",
+        {
+            "bandejaAntesDeLeer": {"status": bandeja.status, **bandeja.json()},
+            "marcarComoLeida": {"status": lectura.status, **lectura.json()},
+            "bandejaActualizada": {
+                "status": actualizada.status,
+                **actualizada.json(),
+            },
+        },
+    )
 
 
 def test_comu11_desactivado_no_genera_notificacion(
