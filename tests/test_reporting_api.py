@@ -4,8 +4,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app.repository.notifications import notification_repository
 from tests.conftest import PASSWORD, extraer_token, payload_registro
 
 REPORTS_URL = "/api/v1/catalog/reports"
@@ -22,6 +24,13 @@ EVIDENCIA = {
     "descripcion": "Captura del contenido infractor.",
     "url": "https://evidencia.test/reporte.png",
 }
+
+
+@pytest.fixture(autouse=True)
+def reset_notifications():
+    notification_repository.reset()
+    yield
+    notification_repository.reset()
 
 
 def crear_cuenta_verificada(client: TestClient, email_gateway, correo: str) -> str:

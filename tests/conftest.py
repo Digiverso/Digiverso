@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from app.api.dependencies import get_auth_service
 from app.cache.auth_parameters import InMemoryAuthParametersCache
 from app.cache.category_tree import InMemoryCategoryTreeCache
+from app.cache.commerce_parameters import InMemoryCommerceParametersCache
 from app.cache.ratings import InMemoryRatingCache
 from app.cache.showcase import InMemoryShowcaseCache
 from app.core.config import Settings, load_settings
@@ -29,6 +30,7 @@ from app.repository.auth_parameters import SQLiteAuthParameterRepository
 from app.repository.auth_repository import auth_repository
 from app.repository.categories import SQLiteCategoryRepository
 from app.repository.commerce import SQLiteCommerceRepository
+from app.repository.commerce_parameters import SQLiteCommerceParameterRepository
 from app.repository.database import Database
 from app.repository.email_repository import EmailDelivery
 from app.repository.events import InMemoryEventBus
@@ -39,6 +41,7 @@ from app.services.auth_parameters import AuthParametersService
 from app.services.auth_service import AuthService
 from app.services.categories import CategoryService
 from app.services.commerce import CommerceService
+from app.services.commerce_parameters import CommerceParametersService
 from app.services.media import MediaService
 from app.services.products import ProductService
 from app.services.profile_service import ProfileService
@@ -168,6 +171,24 @@ def auth_parameters_service(category_settings: Settings) -> AuthParametersServic
         cache=InMemoryAuthParametersCache(),
         settings=category_settings,
     )
+
+
+@pytest.fixture()
+def commerce_parameters_service(
+    category_settings: Settings,
+) -> CommerceParametersService:
+    database = Database(category_settings.database_path)
+    return CommerceParametersService(
+        repository=SQLiteCommerceParameterRepository(database),
+        audit_repository=SQLiteAuditRepository(database),
+        cache=InMemoryCommerceParametersCache(),
+        settings=category_settings,
+    )
+
+
+@pytest.fixture()
+def event_bus() -> InMemoryEventBus:
+    return InMemoryEventBus()
 
 
 # ---------------------------------------------------------------- HU-07
@@ -305,6 +326,7 @@ def review_service(
     category_settings: Settings,
     product_service: ProductService,
     commerce_service: CommerceService,
+    event_bus: InMemoryEventBus,
     showcase_cache: InMemoryShowcaseCache,
     clock: dict[str, datetime],
 ) -> ReviewService:
@@ -314,7 +336,7 @@ def review_service(
         product_repository=product_service.repository,
         purchase_gateway=commerce_service,
         cache=InMemoryRatingCache(),
-        event_bus=InMemoryEventBus(),
+        event_bus=event_bus,
         settings=category_settings,
         clock=lambda: clock["now"],
         showcase_cache=showcase_cache,
@@ -330,6 +352,8 @@ def client(
     product_service: ProductService,
     media_service: MediaService,
     commerce_service: CommerceService,
+    review_service: ReviewService,
+    event_bus: InMemoryEventBus,
     category_settings: Settings,
 ) -> TestClient:
     auth_repository.reset()
@@ -344,6 +368,12 @@ def client(
         test_client.app.state.product_service = product_service
         test_client.app.state.media_service = media_service
         test_client.app.state.commerce_service = commerce_service
+        commerce_service.settings = (
+            test_client.app.state.commerce_parameters_service_v2.settings_view
+        )
+        test_client.app.state.notifications_service.clock = service.clock
+        commerce_service.notifier = test_client.app.state.notifications_service
+        test_client.app.state.review_service = review_service
         test_client.app.state.profile_service = ProfileService(
             repo=auth_repository,
             settings=category_settings,

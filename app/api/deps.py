@@ -6,13 +6,17 @@ from fastapi import Header, Request
 
 from app.core.config import Settings
 from app.core.security import ActorTokenManager
+from app.cache.ratings import InMemoryRatingCache
 from app.domain.actor import ADMIN_ROLE, Actor
 from app.domain.exceptions import ForbiddenError
 from app.repository.audit import SQLiteAuditRepository
+from app.repository.auth_repository import auth_repository
 from app.repository.email_repository import build_notification_sender
 from app.repository.events import InMemoryEventBus
 from app.repository.notifications import notification_repository
 from app.repository.reports import ReportRepository
+from app.repository.reviews import SQLiteReviewRepository
+from app.repository.reporting import SQLiteReportRepository
 from app.services.auth_parameters import AuthParametersService
 from app.services.categories import CategoryService
 from app.services.community import CommunityService
@@ -21,6 +25,8 @@ from app.services.notifications import NotificationService
 from app.services.products import ProductService
 from app.services.publication_control import PublicationControlService
 from app.services.reports import ReportService
+from app.services.reviews import ReviewService
+from app.services.reporting import ModerationService
 
 
 def get_community_service(request: Request) -> CommunityService:
@@ -78,6 +84,34 @@ def get_report_service(request: Request) -> ReportService:
     )
     request.app.state.report_service = service
     return service
+
+
+def get_moderation_service(request: Request) -> ModerationService:
+    service = getattr(request.app.state, "moderation_service", None)
+    if isinstance(service, ModerationService):
+        return service
+
+    settings: Settings = request.app.state.settings
+    database = request.app.state.database
+    product_service = request.app.state.product_service
+    auth_service = getattr(request.app.state, "auth_service", None)
+    notification_service = getattr(request.app.state, "notification_service", None)
+    service = ModerationService(
+        repository=SQLiteReportRepository(database),
+        product_repository=product_service.repository,
+        audit_repository=SQLiteAuditRepository(database),
+        settings=settings,
+        notifier=notification_service,
+        clock=getattr(auth_service, "clock", None),
+        account_repository=auth_repository,
+        showcase_cache=product_service.showcase_cache,
+    )
+    request.app.state.moderation_service = service
+    return service
+
+
+def get_review_service(request: Request) -> ReviewService:
+    return request.app.state.review_service
 
 
 def get_publication_control_service(request: Request) -> PublicationControlService:

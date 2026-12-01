@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from app.services.commerce import CommerceService
 
-PARAMETERS_URL = "/api/v1/admin/commerce/parameters"
+PARAMETERS_URL = "/api/v2/admin/commerce/parameters"
 PRODUCER_HEADERS = {"X-Actor-Id": "usr_productor", "X-Actor-Roles": "productor"}
 COMMERCE_SCOPE_HEADERS = {
     "X-Actor-Id": "usr_comercio",
@@ -98,7 +98,7 @@ def test_parametros_se_versionan_validan_y_se_aplican_sin_reinicio(
     )
     commerce_service.confirm_payment(purchase["id"])
     sales = playwright_api.get(
-        "/api/v1/commerce/producer/sales",
+        "/api/v2/commerce/producer/sales",
         headers=PRODUCER_HEADERS,
     )
     assert sales.status == 200

@@ -79,7 +79,7 @@ def approve_publication(
     product, notificado = service.approve(
         product_id,
         actor=principal,
-        checklist=payload.checklist,
+        checklist=payload.effective_checklist(),
     )
     return ok(
         "Publicación aprobada correctamente.",

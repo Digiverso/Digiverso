@@ -193,7 +193,8 @@ class Settings:
     # Comercio · licencias y descargas (HU-15). COM-08 y COM-09 no tenían valor
     # normativo en el repositorio: se fijan aquí y se sobreescriben desde .env.
     commerce_download_ttl_minutes: int = 10  # COM-08
-    commerce_max_downloads: int = 3  # COM-09
+    commerce_max_downloads: int = 10  # COM-09
+    commerce_max_downloads_v1: int = 3
     commerce_download_signing_secret: str = ""
     commerce_storage_base_url: str = "https://storage.digiverso.test/productos"
     commerce_default_page_size: int = 20
@@ -350,7 +351,7 @@ def load_settings() -> Settings:
         commerce_download_ttl_minutes=int(
             value("COM_08_DOWNLOAD_TTL_MINUTES", "10")
         ),
-        commerce_max_downloads=int(value("COM_09_MAX_DOWNLOADS", "3")),
+        commerce_max_downloads=int(value("COM_09_MAX_DOWNLOADS", "10")),
         commerce_download_signing_secret=value(
             "COMMERCE_DOWNLOAD_SIGNING_SECRET", ""
         ),

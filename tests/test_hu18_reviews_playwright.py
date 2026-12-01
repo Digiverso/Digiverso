@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from app.services.commerce import CommerceService
 from app.services.reviews import ReviewService
 
-REVIEWS_URL = "/api/v1/community/products"
+REVIEWS_URL = "/api/v2/community/products"
 BUYER_HEADERS = {"X-Actor-Id": "usr_comprador", "X-Actor-Roles": "consumidor"}
 SECOND_BUYER_HEADERS = {
     "X-Actor-Id": "usr_comprador_2",

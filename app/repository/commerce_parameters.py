@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -36,12 +37,21 @@ def _parse_datetime(raw: str) -> datetime:
 class SQLiteCommerceParameterRepository:
     """Solo inserta versiones; nunca actualiza ni borra filas."""
 
-    def __init__(self, database: Database) -> None:
+    def __init__(
+        self, database: Database, *, table_name: str = "commerce_parameter_versions"
+    ) -> None:
+        if re.fullmatch(r"[a-z][a-z0-9_]*", table_name) is None:
+            raise ValueError("Nombre de tabla de parámetros no válido.")
         self.database = database
+        self.table_name = table_name
+        index_name = f"idx_{table_name}_modulo"
         # La tabla se crea aquí, en lugar de ampliar el esquema compartido,
         # para que esta historia no modifique un archivo tocado por otras HU.
         with self.database.connection() as connection:
-            connection.executescript(_COMMERCE_VERSION_TABLE)
+            schema = _COMMERCE_VERSION_TABLE.replace(
+                "commerce_parameter_versions", table_name
+            ).replace("idx_" + table_name + "_modulo", index_name)
+            connection.executescript(schema)
 
     @staticmethod
     def _to_domain(row: Any) -> CommerceParameterVersion:
@@ -73,13 +83,13 @@ class SQLiteCommerceParameterRepository:
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT COALESCE(MAX(version), 0) + 1 AS siguiente "
-                "FROM commerce_parameter_versions"
+                f"SELECT COALESCE(MAX(version), 0) + 1 AS siguiente "
+                f"FROM {self.table_name}"
             ).fetchone()
             version = int(row["siguiente"])
             connection.execute(
-                """
-                INSERT INTO commerce_parameter_versions
+                f"""
+                INSERT INTO {self.table_name}
                     (version, vigente_desde, modulo, actor_id, actor_roles,
                      motivo, anteriores, valores)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -109,21 +119,21 @@ class SQLiteCommerceParameterRepository:
     def latest(self) -> CommerceParameterVersion | None:
         with self.database.connection() as connection:
             row = connection.execute(
-                "SELECT * FROM commerce_parameter_versions ORDER BY version DESC LIMIT 1"
+                f"SELECT * FROM {self.table_name} ORDER BY version DESC LIMIT 1"
             ).fetchone()
         return self._to_domain(row) if row is not None else None
 
     def get(self, version: int) -> CommerceParameterVersion | None:
         with self.database.connection() as connection:
             row = connection.execute(
-                "SELECT * FROM commerce_parameter_versions WHERE version = ?", (version,)
+                f"SELECT * FROM {self.table_name} WHERE version = ?", (version,)
             ).fetchone()
         return self._to_domain(row) if row is not None else None
 
     def list_versions(self, *, limit: int = 50) -> list[CommerceParameterVersion]:
         with self.database.connection() as connection:
             rows = connection.execute(
-                "SELECT * FROM commerce_parameter_versions ORDER BY version DESC LIMIT ?",
+                f"SELECT * FROM {self.table_name} ORDER BY version DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         return [self._to_domain(row) for row in rows]

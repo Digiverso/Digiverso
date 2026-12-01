@@ -19,7 +19,7 @@ from app.domain.exceptions import CommerceConflictError
 from app.services.commerce import CommerceService
 from tests.conftest import PASSWORD, extraer_token, payload_registro
 
-COMMERCE_URL = "/api/v1/commerce"
+COMMERCE_URL = "/api/v2/commerce"
 PRODUCTS_URL = "/api/v1/catalog/products"
 
 

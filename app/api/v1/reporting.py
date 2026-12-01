@@ -1,19 +1,15 @@
 from __future__ import annotations
 
+from datetime import datetime
+from typing import Any
+
 from fastapi import APIRouter, Depends, Query, status
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import get_actor, get_moderation_service
-from app.api.schemas import (
-    ReportCreateRequest,
-    ReportData,
-    ReportQueueData,
-    ReportResolutionData,
-    ReportResolveRequest,
-    SanctionCreateRequest,
-    SanctionData,
-)
 from app.core.responses import ApiResponse, ok
 from app.domain.actor import Actor
+from app.domain.reporting import Report, Sanction
 from app.services.reporting import ModerationService
 
 router = APIRouter(
@@ -28,6 +24,118 @@ _ERROR_RESPONSES = {
     409: {"description": "Reporte duplicado o ya resuelto."},
     422: {"description": "Datos de la petición inválidos."},
 }
+
+
+class ReportCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    contenido_id: str = Field(alias="contenidoId")
+    tipo_contenido: str = Field(default="producto", alias="tipoContenido")
+    motivo: str | None = None
+    evidencia: Any | None = None
+
+
+class SanctionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    tipo: str | None = None
+    duracion_dias: int | None = Field(default=None, alias="duracionDias")
+    usuario_afectado: str | None = Field(default=None, alias="usuarioAfectado")
+    observacion: str | None = None
+    evidencia: Any | None = None
+
+
+class SanctionCreateRequest(SanctionRequest):
+    reporte_id: str = Field(alias="reporteId")
+
+
+class ReportResolveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    decision: str | None = None
+    observacion: str | None = None
+    sancion: SanctionRequest | None = None
+
+
+class SanctionData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    reporte_id: str = Field(alias="reporteId")
+    tipo: str
+    duracion_dias: int | None = Field(default=None, alias="duracionDias")
+    usuario_afectado: str = Field(alias="usuarioAfectado")
+    contenido_id: str = Field(alias="contenidoId")
+    fecha: datetime
+    apelable: bool
+    canal_apelacion: str = Field(alias="canalApelacion")
+
+    @classmethod
+    def from_sanction(cls, sanction: Sanction) -> SanctionData:
+        return cls(
+            id=sanction.id,
+            reporte_id=sanction.reporte_id,
+            tipo=sanction.tipo,
+            duracion_dias=sanction.duracion_dias,
+            usuario_afectado=sanction.usuario_afectado,
+            contenido_id=sanction.contenido_id,
+            fecha=sanction.fecha,
+            apelable=sanction.apelable,
+            canal_apelacion=sanction.canal_apelacion,
+        )
+
+
+class ReportData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    contenido_id: str = Field(alias="contenidoId")
+    tipo_contenido: str = Field(alias="tipoContenido")
+    motivo: str
+    evidencia: Any
+    estado: str
+    fecha: datetime
+    decision: str | None = None
+    observacion: str | None = None
+    sancion: SanctionData | None = None
+
+    @classmethod
+    def from_report(
+        cls, report: Report, *, sancion: Sanction | None = None
+    ) -> ReportData:
+        return cls(
+            id=report.id,
+            contenido_id=report.contenido_id,
+            tipo_contenido=report.tipo_contenido,
+            motivo=report.motivo,
+            evidencia=report.evidencia,
+            estado=report.estado,
+            fecha=report.fecha,
+            decision=report.decision,
+            observacion=report.observacion,
+            sancion=SanctionData.from_sanction(sancion) if sancion else None,
+        )
+
+
+class ReportQueueData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    items: list[ReportData]
+    total: int
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+
+
+class ReportResolutionData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    reporte_id: str = Field(alias="reporteId")
+    contenido_id: str = Field(alias="contenidoId")
+    estado: str
+    decision: str
+    sancion: SanctionData | None = None
+    observacion: str
+    notificado: bool
 
 
 @router.post(

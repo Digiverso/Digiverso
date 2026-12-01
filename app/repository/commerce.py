@@ -106,6 +106,28 @@ class SQLiteCommerceRepository:
             ).fetchone()
         return self._purchase(row) if row is not None else None
 
+    def confirm_payment(
+        self, purchase_id: str, *, fecha_pago: datetime
+    ) -> dict[str, Any] | None:
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            purchase = connection.execute(
+                "SELECT estado FROM compras WHERE id = ?", (purchase_id,)
+            ).fetchone()
+            if purchase is None:
+                return None
+            if purchase["estado"] == "cancelada":
+                return None
+            connection.execute(
+                """
+                UPDATE compras
+                SET estado = 'pagada', fecha_pago = ?
+                WHERE id = ? AND estado = 'pendiente'
+                """,
+                (_iso(fecha_pago), purchase_id),
+            )
+        return self.get_purchase(purchase_id)
+
     def get_license(self, license_id: str | None) -> dict[str, Any] | None:
         if not license_id:
             return None
@@ -259,11 +281,43 @@ class SQLiteCommerceRepository:
             )
             return total + 1
 
+    def list_download_audit(self, purchase_id: str) -> list[dict[str, Any]]:
+        with self.database.connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, compra_id, licencia_id, producto_id, actor_id, ip, fecha
+                FROM descargas
+                WHERE compra_id = ?
+                ORDER BY id
+                """,
+                (purchase_id,),
+            ).fetchall()
+        return [
+            {
+                "id": int(row["id"]),
+                "ordenId": row["compra_id"],
+                "licenciaId": row["licencia_id"],
+                "productoId": row["producto_id"],
+                "actorId": row["actor_id"],
+                "ip": row["ip"],
+                "fecha": row["fecha"],
+            }
+            for row in rows
+        ]
+
     def history(
-        self, buyer_id: str, *, offset: int, limit: int
+        self,
+        buyer_id: str,
+        *,
+        offset: int,
+        limit: int,
+        order: str = "fecha_desc",
     ) -> dict[str, Any]:
         """Compras y licencias del comprador, ordenadas por fecha descendente."""
 
+        if order not in {"fecha_asc", "fecha_desc"}:
+            raise ValueError("El orden del historial debe ser fecha_asc o fecha_desc.")
+        direction = "ASC" if order == "fecha_asc" else "DESC"
         with self.database.connection() as connection:
             total = int(
                 connection.execute(
@@ -272,7 +326,7 @@ class SQLiteCommerceRepository:
                 ).fetchone()["total"]
             )
             compras = connection.execute(
-                """
+                f"""
                 SELECT c.id, c.producto_id, c.estado,
                        COALESCE(c.fecha_pago, c.fecha_creacion) AS fecha,
                        c.precio, c.moneda, c.licencia_id,
@@ -280,7 +334,7 @@ class SQLiteCommerceRepository:
                 FROM compras c
                 LEFT JOIN licencias l ON l.id = c.licencia_id
                 WHERE c.comprador_id = ?
-                ORDER BY fecha DESC, c.id DESC
+                ORDER BY fecha {direction}, c.id {direction}
                 LIMIT ? OFFSET ?
                 """,
                 (buyer_id, limit, offset),
@@ -404,8 +458,16 @@ class SQLiteCommerceRepository:
         return self._sale(row), True
 
     def list_sales(
-        self, producer_id: str, *, offset: int, limit: int
+        self,
+        producer_id: str,
+        *,
+        offset: int,
+        limit: int,
+        order: str = "fecha_desc",
     ) -> dict[str, Any]:
+        if order not in {"fecha_asc", "fecha_desc"}:
+            raise ValueError("El orden de ventas debe ser fecha_asc o fecha_desc.")
+        direction = "ASC" if order == "fecha_asc" else "DESC"
         with self.database.connection() as connection:
             total = int(
                 connection.execute(
@@ -419,17 +481,31 @@ class SQLiteCommerceRepository:
                     (producer_id,),
                 ).fetchone()["total_neto"]
             )
+            total_monto = int(
+                connection.execute(
+                    "SELECT COALESCE(SUM(monto), 0) AS total_monto FROM ventas WHERE productor_id = ?",
+                    (producer_id,),
+                ).fetchone()["total_monto"]
+            )
+            total_comision = int(
+                connection.execute(
+                    "SELECT COALESCE(SUM(comision), 0) AS total_comision FROM ventas WHERE productor_id = ?",
+                    (producer_id,),
+                ).fetchone()["total_comision"]
+            )
             rows = connection.execute(
-                """
+                f"""
                 SELECT * FROM ventas
                 WHERE productor_id = ?
-                ORDER BY fecha DESC, id DESC
+                ORDER BY fecha {direction}, id {direction}
                 LIMIT ? OFFSET ?
                 """,
                 (producer_id, limit, offset),
             ).fetchall()
         return {
             "total": total,
+            "totalMonto": total_monto,
+            "totalComision": total_comision,
             "totalNeto": total_neto,
             "items": [self._sale(row) for row in rows],
         }

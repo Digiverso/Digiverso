@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.services.commerce import CommerceService
 
-COMMERCE_URL = "/api/v1/commerce"
+COMMERCE_URL = "/api/v2/commerce"
 PRODUCTS_URL = "/api/v1/catalog/products"
 PRODUCTOR = {"X-Actor-Id": "usr_productor", "X-Actor-Roles": "productor"}
 COMPRADOR = {"X-Actor-Id": "usr_comprador", "X-Actor-Roles": "consumidor"}

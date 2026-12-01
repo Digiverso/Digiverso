@@ -60,6 +60,7 @@ def sales_service(client: TestClient):
     """Sustituye el bus para que ``order.paid`` atienda al servicio under test."""
 
     service = client.app.state.commerce_service
+    service.settings = client.app.state.commerce_parameters_service.settings_view
     bus = InMemoryEventBus()
     bus.subscribe(EVENTO_ORDER_PAID, service.handle_order_paid)
     client.app.state.event_bus = bus

@@ -11,6 +11,7 @@ from app.domain.auth import Role
 from app.domain.auth_parameters import AUTH_MODULO, AuthParameterVersion
 from app.domain.category import Category
 from app.domain.product import MEDIO_ELIMINADO, Medio, Product
+from app.domain.reviews import Rating, Review
 
 
 class CategoryNode(BaseModel):
@@ -456,6 +457,61 @@ class UserPermissionsData(BaseModel):
     recursos: list[str]
 
 
+# ------------------------------------------------------------ HU-18 (COMU-01/04)
+class ReviewCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    calificacion: int
+    texto: str
+
+
+class ReviewItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    product_id: str = Field(alias="productId")
+    user_id: str = Field(alias="userId")
+    calificacion: int
+    texto: str
+    fecha: datetime
+
+    @classmethod
+    def from_review(cls, review: Review) -> ReviewItem:
+        return cls(
+            id=review.id,
+            product_id=review.product_id,
+            user_id=review.user_id,
+            calificacion=review.calificacion,
+            texto=review.texto,
+            fecha=review.fecha,
+        )
+
+
+class ReviewPage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    items: list[ReviewItem]
+    total: int
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+
+
+class RatingData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    promedio: float
+    total: int
+    distribucion: dict[int, int]
+
+    @classmethod
+    def from_rating(cls, rating: Rating) -> RatingData:
+        return cls(
+            promedio=rating.promedio,
+            total=rating.total,
+            distribucion=rating.distribucion,
+        )
+
+
 # ------------------------------------------------------------ HU-05 (SUB-06)
 class NotificationPreferencesRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -687,6 +743,23 @@ class ApproveReviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     checklist: dict[str, bool] | list[str] | None = None
+    autoria: bool | None = None
+    edad: bool | None = None
+    derechos: bool | None = None
+    contenido: bool | None = None
+    funciones: bool | None = None
+
+    def effective_checklist(self) -> dict[str, bool] | list[str] | None:
+        if self.checklist is not None:
+            return self.checklist
+        legacy_fields = ("autoria", "edad", "derechos", "contenido", "funciones")
+        if any(getattr(self, field) is not None for field in legacy_fields):
+            return {
+                field: getattr(self, field)
+                for field in legacy_fields
+                if getattr(self, field) is not None
+            }
+        return None
 
 
 class RejectReviewRequest(BaseModel):

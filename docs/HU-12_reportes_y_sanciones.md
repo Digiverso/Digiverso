@@ -24,14 +24,18 @@ requiere un actor autenticado (sesión RS256, token de actor o `X-Actor-Id` y
 
 | FUN | Método | Ruta | Resultado |
 |---|---|---|---|
-| FUN-35 | `POST` | `/api/v1/catalog/reports` | `201`, reporte `abierto` |
-| FUN-36 | `GET` | `/api/v1/catalog/publication-control/reports` | `200`, cola filtrable |
-| FUN-36 | `GET` | `/api/v1/catalog/publication-control/reports/{id}` | `200` / `404` |
-| FUN-36 | `PATCH` | `/api/v1/catalog/publication-control/reports/{id}` | `200`, resolución |
-| FUN-37 | `POST` | `/api/v1/catalog/publication-control/sanctions` | `201`, sanción CAT-15 |
-| FUN-37 | `GET` | `/api/v1/catalog/publication-control/sanctions` | `200`, histórico |
+| FUN-35 | `POST` | `/api/v2/catalog/reports` | `201`, reporte `abierto` |
+| FUN-36 | `GET` | `/api/v2/catalog/publication-control/reports` | `200`, cola filtrable |
+| FUN-36 | `GET` | `/api/v2/catalog/publication-control/reports/{id}` | `200` / `404` |
+| FUN-36 | `PATCH` | `/api/v2/catalog/publication-control/reports/{id}` | `200`, resolución |
+| FUN-37 | `POST` | `/api/v2/catalog/publication-control/sanctions` | `201`, sanción CAT-15 |
+| FUN-37 | `GET` | `/api/v2/catalog/publication-control/sanctions` | `200`, histórico |
 
-### POST `/api/v1/catalog/reports` (FUN-35)
+Estas rutas describen el contrato entrante v2. El contrato anterior se conserva
+en `/api/v1/catalog/reports` y `/api/v1/catalog/publication-control`; cada versión
+mantiene sus propios esquemas de petición y respuesta.
+
+### POST `/api/v2/catalog/reports` (FUN-35)
 
 Exige `contenidoId`, `motivo` de CAT-14 y `evidencia` no vacía. El tipo de
 contenido se infiere del identificador (`prod_` → producto, `res_` → reseña,

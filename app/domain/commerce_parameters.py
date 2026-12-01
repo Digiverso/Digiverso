@@ -174,7 +174,7 @@ PARAMETROS_COMERCIO: tuple[CommerceParameterDefinition, ...] = (
         codigo=MAX_DESCARGAS,
         nombre="Máximo de descargas por URL",
         descripcion="Cantidad de descargas permitidas antes de vencer la URL firmada.",
-        setting_field="commerce_max_downloads",
+        setting_field="commerce_max_downloads_v1",
         valor_default=3,
         validacion=ParameterValidation(minimo=1, maximo=100),
     ),
@@ -203,7 +203,11 @@ SETTING_FIELD_BY_CODE: Final[Mapping[str, str]] = {
     definicion.codigo: definicion.setting_field for definicion in PARAMETROS_COMERCIO
 }
 CODIGO_BY_SETTING_FIELD: Final[Mapping[str, str]] = {
-    definicion.setting_field: definicion.codigo for definicion in PARAMETROS_COMERCIO
+    **{
+        definicion.setting_field: definicion.codigo
+        for definicion in PARAMETROS_COMERCIO
+    },
+    "commerce_max_downloads": MAX_DESCARGAS,
 }
 
 # Otros módulos: se rechazan explícitamente para que Comercio no pueda

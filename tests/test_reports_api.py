@@ -18,8 +18,8 @@ from app.domain.report import (
 from app.repository.notifications import notification_repository
 from tests.conftest import PRODUCTS_URL
 
-REPORTS_URL = "/api/v1/catalog/reports"
-CONTROL_URL = "/api/v1/catalog/publication-control"
+REPORTS_URL = "/api/v2/catalog/reports"
+CONTROL_URL = "/api/v2/catalog/publication-control"
 
 ADMIN = {"X-Actor-Id": "usr_admin", "X-Actor-Roles": "administrador"}
 CONSUMIDOR = {"X-Actor-Id": "usr_020", "X-Actor-Roles": "consumidor"}

@@ -36,7 +36,7 @@ from app.domain.reporting import (
 from app.repository.audit import SQLiteAuditRepository
 from app.repository.auth_repository import AuthRepository
 from app.repository.products import SQLiteProductRepository
-from app.repository.reports import SQLiteReportRepository
+from app.repository.reporting import SQLiteReportRepository
 from app.services.notifications import NotificationPublisher
 
 

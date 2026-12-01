@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
@@ -15,6 +16,9 @@ from app.api.errors import register_exception_handlers
 from app.api.v1.admin_auth_parameters import router as admin_auth_parameters_router
 from app.api.v1.admin_catalog_parameters import router as admin_catalog_parameters_router
 from app.api.v1.admin_commerce_parameters import (
+    router as admin_commerce_parameters_v1_router,
+)
+from app.api.v2.admin_commerce_parameters import (
     router as admin_commerce_parameters_router,
 )
 from app.api.v1.admin_users import router as admin_users_router
@@ -24,15 +28,19 @@ from app.api.v1.media import router as media_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.products import router as products_router
 from app.api.v1.publication_control import router as publication_control_router
-from app.api.v1.reports import control_router as publication_control_reports_router
-from app.api.v1.reports import reports_router
+from app.api.v1.reporting import router as legacy_reporting_router
+from app.api.v2.reviews import router as reviews_router
+from app.api.v2.reports import control_router as publication_control_reports_router
+from app.api.v2.reports import reports_router
 from app.api.v1.showcase import router as showcase_router
 from app.api.v1.users import router as users_router
+from app.api.v2.commerce import router as commerce_v2_router
 from app.cache.auth_parameters import InMemoryAuthParametersCache
 from app.cache.catalog_parameters import InMemoryCatalogParametersCache
 from app.cache.category_tree import InMemoryCategoryTreeCache
 from app.cache.commerce_parameters import InMemoryCommerceParametersCache
 from app.cache.showcase import InMemoryShowcaseCache
+from app.cache.ratings import InMemoryRatingCache
 from app.core.config import Settings, get_settings, settings as default_settings
 from app.core.responses import ApiResponse, ok
 from app.domain.exceptions import CatalogError
@@ -50,7 +58,9 @@ from app.repository.catalog_parameters import SQLiteCatalogParameterRepository
 from app.repository.database import Database
 from app.repository.photo_storage import build_photo_storage
 from app.repository.products import SQLiteProductRepository
+from app.repository.reviews import SQLiteReviewRepository
 from app.repository.reports import ReportRepository
+from app.repository.reporting import SQLiteReportRepository
 from app.services.auth_parameters import AuthParametersService
 from app.services.catalog_parameters import CatalogParametersService
 from app.services.categories import CategoryService
@@ -62,6 +72,8 @@ from app.services.products import ProductService
 from app.services.publication_control import PublicationControlService
 from app.services.profile_service import ProfileService
 from app.services.reports import ReportService
+from app.services.reporting import ModerationService
+from app.services.reviews import ReviewService
 
 # HU-19: se agrupan al final para no solapar las importaciones que añaden
 # otras historias (HU-11/HU-12/HU-13/HU-18) en los mismos bloques.
@@ -88,6 +100,23 @@ API REST de Digiverso con arquitectura de capas.
 
 Todas las respuestas usan el sobre `message`, `data` y `success`.
 """
+
+
+class _CommerceV2Settings:
+    """Translate legacy COM settings into the v2 parameter field names."""
+
+    _FIELD_ALIASES = {
+        "commerce_download_ttl_minutes": "commerce_download_url_minutes",
+        "commerce_max_downloads_v1": "commerce_max_downloads",
+        "commerce_payout_days": "commerce_payout_delay_days",
+        "commerce_payout_minimum": "commerce_minimum_payout",
+    }
+
+    def __init__(self, base: Any) -> None:
+        self._base = base
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._base, self._FIELD_ALIASES.get(name, name))
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -123,6 +152,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             audit_repository=SQLiteAuditRepository(database),
             cache=InMemoryCommerceParametersCache(),
             settings=application.state.catalog_parameters_service.settings_view,
+        )
+        application.state.commerce_parameters_service_v2 = CommerceParametersService(
+            repository=SQLiteCommerceParameterRepository(
+                database, table_name="commerce_parameter_versions_v2"
+            ),
+            audit_repository=SQLiteAuditRepository(database),
+            cache=InMemoryCommerceParametersCache(),
+            settings=_CommerceV2Settings(
+                application.state.catalog_parameters_service.settings_view
+            ),
         )
         # Los consumidores del catálogo y de comercio releen los parámetros
         # vigentes en cada operación a través de esta vista de Settings
@@ -195,6 +234,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             clock=auth_service.clock,
             sender=build_notification_sender(settings),
         )
+        application.state.notification_service = notification_service
+        application.state.notifications_service = notification_service
         application.state.publication_control_service = PublicationControlService(
             repository=product_repository,
             audit_repository=audit_repository,
@@ -215,13 +256,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             showcase_cache=application.state.product_service.showcase_cache,
         )
         application.state.sanction_service = application.state.report_service
+        application.state.moderation_service = ModerationService(
+            repository=SQLiteReportRepository(database),
+            product_repository=product_repository,
+            audit_repository=audit_repository,
+            settings=settings,
+            notifier=notification_service,
+            clock=auth_service.clock,
+            account_repository=auth_repository,
+            showcase_cache=application.state.product_service.showcase_cache,
+        )
         application.state.commerce_service = CommerceService(
             repository=SQLiteCommerceRepository(database),
             product_repository=product_repository,
             audit_repository=audit_repository,
-            settings=settings,
+            settings=application.state.commerce_parameters_service_v2.settings_view,
             clock=auth_service.clock,
             notifier=notification_service,
+        )
+        application.state.review_service = ReviewService(
+            repository=SQLiteReviewRepository(database),
+            product_repository=product_repository,
+            purchase_gateway=application.state.commerce_service,
+            cache=InMemoryRatingCache(),
+            event_bus=event_bus,
+            settings=settings,
+            clock=auth_service.clock,
+            showcase_cache=application.state.product_service.showcase_cache,
         )
         event_bus.subscribe(
             "order.paid", application.state.commerce_service.handle_order_paid
@@ -405,6 +466,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(community_router)
     application.include_router(admin_auth_parameters_router)
     application.include_router(admin_catalog_parameters_router)
+    application.include_router(admin_commerce_parameters_v1_router)
     application.include_router(admin_commerce_parameters_router)
     application.include_router(admin_users_router)
     application.include_router(users_router)
@@ -416,7 +478,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(reports_router)
     application.include_router(publication_control_reports_router)
     application.include_router(publication_control_router)
+    application.include_router(legacy_reporting_router)
+    application.include_router(reviews_router)
     application.include_router(commerce_router)
+    application.include_router(commerce_v2_router)
 
     @application.get(
         "/",

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.commerce_deps import (
     get_commerce_actor,
@@ -15,8 +16,6 @@ from app.api.commerce_schemas import (
     DownloadData,
     HistoryData,
     LicenseData,
-    PayoutsData,
-    SalesData,
 )
 from app.core.responses import ApiResponse, ok
 from app.domain.actor import Actor
@@ -35,6 +34,55 @@ _ERROR_RESPONSES = {
     409: {"description": "La operación requiere una orden pagada."},
     410: {"description": "La URL firmada expiró."},
 }
+
+
+class SaleItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    venta_id: str = Field(alias="ventaId")
+    orden_id: str = Field(alias="ordenId")
+    product_id: str = Field(alias="productId")
+    producto: str
+    monto: int
+    comision: int
+    neto: int
+    moneda: str
+    fecha: str
+
+
+class SalesData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    items: list[SaleItem]
+    total_monto: int = Field(alias="totalMonto")
+    total_comision: int = Field(alias="totalComision")
+    total_neto: int = Field(alias="totalNeto")
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+    total: int
+    total_paginas: int = Field(alias="totalPaginas")
+
+
+class PayoutItem(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    payout_id: str = Field(alias="payoutId")
+    productor_id: str = Field(alias="productorId")
+    periodo: str
+    total: int
+    moneda: str
+    estado: str
+    fecha_generacion: str = Field(alias="fechaGeneracion")
+
+
+class PayoutsData(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    items: list[PayoutItem]
+    pagina: int
+    tamanio_pagina: int = Field(alias="tamanioPagina")
+    total: int
+    total_paginas: int = Field(alias="totalPaginas")
 
 
 @router.get(
@@ -131,11 +179,11 @@ def resolve_signed_download(
         service.storage_url(payload.object_key), status_code=307
     )
 
+
 @router.get(
     "/producer/sales",
     response_model=ApiResponse[SalesData],
-    summary="Consultar ventas del productor (FUN-50 / PRC-50)",
-    description="Lista ventas, comisiones y neto acumulado del productor autenticado.",
+    summary="Consultar ventas del productor",
     responses=_ERROR_RESPONSES,
 )
 def producer_sales(
@@ -146,15 +194,30 @@ def producer_sales(
     actor: Actor = Depends(get_producer_actor),
     service: CommerceService = Depends(get_commerce_service),
 ) -> ApiResponse[SalesData]:
-    datos = service.list_sales(actor, pagina=pagina, tamanio_pagina=tamanio_pagina)
-    return ok("Ventas consultadas correctamente.", SalesData(**datos))
+    data = service.list_sales(actor, pagina=pagina, tamanio_pagina=tamanio_pagina)
+    return ok("Ventas consultadas correctamente.", SalesData(**data))
+
+
+@router.get(
+    "/producer/sales/export.csv",
+    summary="Exportar ventas del productor a CSV",
+    responses=_ERROR_RESPONSES,
+)
+def export_producer_sales(
+    actor: Actor = Depends(get_producer_actor),
+    service: CommerceService = Depends(get_commerce_service),
+) -> Response:
+    return Response(
+        content=service.exportar_ventas_csv(actor),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="ventas.csv"'},
+    )
 
 
 @router.get(
     "/producer/payouts",
     response_model=ApiResponse[PayoutsData],
-    summary="Consultar liquidaciones del productor (FUN-51 / PRC-51)",
-    description="Lista liquidaciones y estados del productor autenticado.",
+    summary="Consultar liquidaciones del productor",
     responses=_ERROR_RESPONSES,
 )
 def producer_payouts(
@@ -165,5 +228,24 @@ def producer_payouts(
     actor: Actor = Depends(get_producer_actor),
     service: CommerceService = Depends(get_commerce_service),
 ) -> ApiResponse[PayoutsData]:
-    datos = service.list_payouts(actor, pagina=pagina, tamanio_pagina=tamanio_pagina)
-    return ok("Liquidaciones consultadas correctamente.", PayoutsData(**datos))
+    data = service.list_payouts(actor, pagina=pagina, tamanio_pagina=tamanio_pagina)
+    for item in data["items"]:
+        if isinstance(item["periodo"], dict):
+            item["periodo"] = item["periodo"]["desde"][:7]
+    return ok("Liquidaciones consultadas correctamente.", PayoutsData(**data))
+
+
+@router.get(
+    "/producer/payouts/export.csv",
+    summary="Exportar liquidaciones del productor a CSV",
+    responses=_ERROR_RESPONSES,
+)
+def export_producer_payouts(
+    actor: Actor = Depends(get_producer_actor),
+    service: CommerceService = Depends(get_commerce_service),
+) -> Response:
+    return Response(
+        content=service.exportar_liquidaciones_csv(actor),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="liquidaciones.csv"'},
+    )

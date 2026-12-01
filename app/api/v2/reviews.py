@@ -11,7 +11,7 @@ from app.domain.actor import Actor
 from app.services.reviews import ReviewService
 
 router = APIRouter(
-    prefix="/api/v1/community/products",
+    prefix="/api/v2/community/products",
     tags=["Comunidad · Reseñas y calificaciones"],
 )
 

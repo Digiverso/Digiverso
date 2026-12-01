@@ -40,9 +40,11 @@ class NotificationType(StrEnum):
     # HU-12: reportes y sanciones se comunican con lenguaje claro y motivo.
     REPORTE_RECIBIDO = "reporte_recibido"
     REPORTE_RESUELTO = "reporte_resuelto"
+    REPORTE_GESTIONADO = "reporte_gestionado"
     SANCION_APLICADA = "sancion_aplicada"
     # HU-16: las ventas registradas también se notifican al vendedor.
     VENTA_REGISTRADA = "venta_registrada"
+    NUEVA_VENTA = "nueva_venta"
 
 
 CANALES_PERMITIDOS: tuple[NotificationChannel, ...] = tuple(NotificationChannel)
@@ -81,8 +83,10 @@ MENSAJES_BASE: dict[NotificationType, str] = {
     NotificationType.LOGIN_SOSPECHOSO: "Detectamos un acceso inusual a tu cuenta.",
     NotificationType.REPORTE_RECIBIDO: "Recibimos tu reporte y lo enviamos a revisión.",
     NotificationType.REPORTE_RESUELTO: "Tu reporte fue resuelto.",
+    NotificationType.REPORTE_GESTIONADO: "Tu reporte fue gestionado.",
     NotificationType.SANCION_APLICADA: "Se aplicó una sanción a tu cuenta o contenido.",
     NotificationType.VENTA_REGISTRADA: "Registraste una nueva venta.",
+    NotificationType.NUEVA_VENTA: "Registraste una nueva venta.",
 }
 
 
@@ -163,7 +167,10 @@ class NotificationTemplate:
         detalle = seguro.get("detalle", "").strip()
         if detalle:
             mensaje = f"{mensaje} {detalle}"
-        if self.tipo is NotificationType.VENTA_REGISTRADA:
+        if self.tipo in {
+            NotificationType.VENTA_REGISTRADA,
+            NotificationType.NUEVA_VENTA,
+        }:
             producto = seguro.get("producto", "Producto")
             monto_neto = seguro.get("monto_neto", "0")
             fecha = seguro.get("fecha", "")
