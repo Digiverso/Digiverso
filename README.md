@@ -4,12 +4,11 @@ API del marketplace Digiverso. Incluye los módulos **Autenticación**
 (HU-01, HU-02, perfil HU-03/FUN-07 a FUN-08, roles HU-04, notificaciones HU-05
 y parametrización HU-06/FUN-16), **Catálogo · Categorías**
 (HU-07, FUN-17 a FUN-20), **Catálogo · Productos** (HU-08, FUN-21 a FUN-25),
-**Catálogo · Medios del producto** (HU-09, FUN-26 y FUN-27) y
-**Catálogo · Búsqueda, vitrina y detalle** (HU-10, FUN-28 a FUN-31), además de
-**Comercio · Licencias, descargas e historial** (HU-15, FUN-44 a FUN-47) y
-**Comisiones, ventas y liquidaciones** (HU-16, FUN-48 a FUN-52), además de
-**Parametrización de comercio** (HU-17, FUN-53) y **Comunidad · Reseñas y
-calificaciones** (HU-18, FUN-54 a FUN-57).
+**Catálogo · Medios del producto** (HU-09, FUN-26 y FUN-27),
+**Catálogo · Búsqueda, vitrina y detalle** (HU-10, FUN-28 a FUN-31),
+**Catálogo · Control de publicaciones** (HU-11, FUN-32 a FUN-34 y FUN-38),
+**Catálogo · Reportes y sanciones** (HU-12, FUN-35 a FUN-37) y
+**Comercio · Licencia, descarga e historial** (HU-15, FUN-44 a FUN-47).
 
 ## Instalación y ejecución
 
@@ -27,19 +26,6 @@ Documentación interactiva (OpenAPI): <http://localhost:8000/docs>
 ```bash
 pytest -q
 ```
-
-Las pruebas de aceptación HU-15 usan Playwright sobre HTTP y guardan capturas
-en [`artifacts/evidence/hu15`](artifacts/evidence/hu15). Ejecuta solo ese flujo
-con `pytest -q tests/test_hu15_commerce_playwright.py`.
-HU-16 también usa Playwright y guarda evidencia en
-[`artifacts/evidence/hu16`](artifacts/evidence/hu16); ejecútala con
-`pytest -q tests/test_hu16_commerce_playwright.py`.
-HU-17 valida rangos, permisos, versionamiento, auditoría y efecto inmediato de
-los parámetros, con evidencia en [`artifacts/evidence/hu17`](artifacts/evidence/hu17);
-ejecútala con `pytest -q tests/test_hu17_commerce_parameters_playwright.py`.
-HU-18 verifica compras/licencias, reseñas, sanitización, promedio y distribución.
-Sus pruebas Playwright generan capturas en [`artifacts/evidence/hu18`](artifacts/evidence/hu18);
-ejecútalas con `pytest -q tests/test_hu18_reviews_playwright.py`.
 
 ## Endpoints de perfil
 
@@ -72,6 +58,9 @@ Los canales y tipos se validan contra AUT-10; la bandeja aplica retención AUT-1
 (30 días por defecto). Las notificaciones críticas de seguridad no se silencian.
 Documentación funcional:
 [`docs/HU-05_notificaciones_y_preferencias.md`](docs/HU-05_notificaciones_y_preferencias.md).
+Las interacciones de comunidad (HU-20/FUN-63) usan la misma bandeja y se
+consultan en `GET /api/v1/users/me/notifications/comunidad`; ver
+[`docs/HU-20_notificaciones_de_comunidad.md`](docs/HU-20_notificaciones_de_comunidad.md).
 
 ## Endpoints de parámetros de autenticación
 
@@ -134,71 +123,61 @@ Documentación funcional:
 Documentación funcional:
 [`docs/HU-10_busqueda_filtros_vitrina_y_detalle.md`](docs/HU-10_busqueda_filtros_vitrina_y_detalle.md).
 
-## Licencias, descargas e historial (HU-15)
+## Endpoints de reportes y sanciones
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| `GET` | `/api/v1/commerce/licenses/{id}` | Consultar licencia propia (200/403/404) |
-| `GET` | `/api/v1/commerce/purchases/{id}/download` | Solicitar URL firmada temporal (200/403) |
-| `GET` | `/api/v1/commerce/downloads/{token}` | Descargar con firma y licencia vigentes (200/403/410) |
-| `GET` | `/api/v1/commerce/purchases` | Historial propio paginado y ordenable por fecha |
+| `POST` | `/api/v1/catalog/reports` | Reportar producto, reseña o usuario con motivo CAT-14 y evidencia (201/400/409) |
+| `GET` | `/api/v1/catalog/publication-control/reports` | Cola de reportes con filtros (200/403) |
+| `GET` | `/api/v1/catalog/publication-control/reports/{id}` | Detalle del reporte (200/403/404) |
+| `PATCH` | `/api/v1/catalog/publication-control/reports/{id}` | Desestimar o sancionar (200/400/403/404/409) |
+| `POST` | `/api/v1/catalog/publication-control/sanctions` | Aplicar sanción CAT-15 con días CAT-16 (201/400/403) |
+| `GET` | `/api/v1/catalog/publication-control/sanctions` | Historial de sanciones (200/403) |
 
-El servicio de pagos registra la compra y llama a `CommerceService.confirm_payment`
-al confirmar el pago; el cambio a `pagada` y la emisión de licencia se realizan
-en una transacción SQLite. COM-08 se configura con `COM_08_DOWNLOAD_URL_MINUTES`
-(300 minutos por defecto) y COM-09 con `COM_09_MAX_DOWNLOADS` (10 por defecto).
-Los archivos se sirven desde disco local por defecto; para S3, configura
-`COMMERCE_S3_BUCKET`, `COMMERCE_S3_REGION` y opcionalmente
-`COMMERCE_S3_ENDPOINT` (requiere el paquete opcional `boto3`).
-Documentación funcional: [`docs/HU-15_licencia_descarga_e_historial.md`](docs/HU-15_licencia_descarga_e_historial.md).
-
-## Comisiones, ventas y liquidaciones (HU-16)
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| `GET` | `/api/v1/commerce/producer/sales` | Ventas propias, montos y totales de productor |
-| `GET` | `/api/v1/commerce/producer/payouts` | Liquidaciones propias, paginadas |
-| `GET` | `/api/v1/commerce/producer/sales/export.csv` | Exportar ventas propias a CSV |
-| `GET` | `/api/v1/commerce/producer/payouts/export.csv` | Exportar liquidaciones propias a CSV |
-
-El evento `order.paid` se integra llamando `CommerceService.confirm_payment`:
-registra la venta y la licencia en la transacción del pago, y notifica al
-productor después del commit. COM-01/02/03 son 15 % / 85 % / COP;
-COM-10/11 son 7 días y 200.000 COP. Ajustables mediante
-`COM_01_COMMISSION_PERCENT`, `COM_02_PRODUCER_PERCENT`, `COM_03_CURRENCY`,
-`COM_10_PAYOUT_DELAY_DAYS` y `COM_11_MINIMUM_PAYOUT`.
-
-El job de liquidaciones se ejecuta con el scheduler externo:
-`python -m app.jobs.generate_commerce_payouts`.
-Documentación funcional: [`docs/HU-16_comisiones_ventas_y_liquidaciones.md`](docs/HU-16_comisiones_ventas_y_liquidaciones.md).
-
-## Parametrización de comercio (HU-17)
-
-| Método | Ruta | Descripción |
-|---|---|---|
-| `GET` | `/api/v1/admin/commerce/parameters` | Parámetros vigentes, rangos y versión |
-| `PUT` | `/api/v1/admin/commerce/parameters` | Validación, actualización y auditoría |
-| `GET` | `/api/v1/admin/commerce/parameters/history` | Historial inmutable de versiones |
-
-La consulta requiere rol `administrador`; la escritura exige además el permiso
-`admin.commerce.parameters.write`.
-COM-01/02 deben sumar 100 %; COM-03 permanece en COP mientras el catálogo
-opere en esa moneda. Los cambios válidos se aplican sin reiniciar.
+La evidencia se almacena con acceso restringido y la identidad del reportante no
+se expone en las respuestas. Las decisiones se auditan y notifican a las partes.
 Documentación funcional:
-[`docs/HU-17_parametrizacion_de_comercio.md`](docs/HU-17_parametrizacion_de_comercio.md).
-
-## Reseñas y calificaciones (HU-18)
+[`docs/HU-12_reportes_y_sanciones.md`](docs/HU-12_reportes_y_sanciones.md).
+## Endpoints de control de publicaciones
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| `POST` | `/api/v1/community/products/{id}/reviews` | Publicar reseña verificada (201/400/403/409) |
-| `GET` | `/api/v1/community/products/{id}/reviews` | Consultar reseñas visibles y paginadas |
-| `GET` | `/api/v1/community/products/{id}/rating` | Consultar promedio, total y distribución |
+| `GET` | `/api/v1/catalog/publication-control/queue` | Cola de revisión ordenada por antigüedad (200/403) |
+| `PATCH` | `/api/v1/catalog/publication-control/{id}/approve` | Aprobar con checklist completo (200/400/403/404/409) |
+| `PATCH` | `/api/v1/catalog/publication-control/{id}/reject` | Rechazar con motivo CAT-14 y observación (200/400/403/404/409) |
 
-COMU-01 permite calificaciones enteras de 1 a 5, COMU-02 texto de 10 a 1.000
-caracteres, COMU-03 evita duplicados por usuario/producto y COMU-04 exige
-compra o licencia vigente. Los valores son configurables por ambiente.
-Documentación funcional:
-[`docs/HU-18_resenas_y_calificaciones.md`](docs/HU-18_resenas_y_calificaciones.md).
+Solo administradores; un administrador no puede revisar sus propios productos.
+Cada decisión queda auditada con evidencia y publica el evento `product.reviewed`,
+además de notificar al productor (FUN-38). Documentación funcional:
+[`docs/HU-11_control_de_publicaciones.md`](docs/HU-11_control_de_publicaciones.md).
+
+## Endpoints de licencias, descargas e historial
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `GET` | `/api/v1/commerce/licenses/{id}` | Consultar licencia propia (200/401/403/404) |
+| `GET` | `/api/v1/commerce/purchases/{id}/download` | Autorizar descarga con licencia activa (200/403/404) |
+| `GET` | `/api/v1/commerce/purchases?pagina=&tamanioPagina=` | Historial paginado y ordenado por fecha (200/400/401) |
+| `GET` | `/api/v1/commerce/downloads/{token}` | Validar URL firmada y redirigir a S3 (307/403/410) |
+
+Requieren comprador autenticado con `Authorization: Bearer <token>` o las
+cabeceras `X-Actor-Id` / `X-Actor-Roles` (401 si no hay actor). La URL firmada
+vence en COM-08 minutos (`COM_08_DOWNLOAD_TTL_MINUTES`, 10 por defecto) y el
+límite de descargas es COM-09 (`COM_09_MAX_DOWNLOADS`, 3 por defecto). Las
+descargas se auditan con usuario, producto e IP. Documentación funcional:
+[`docs/HU-15_licencia_descarga_e_historial.md`](docs/HU-15_licencia_descarga_e_historial.md).
 
 Todas las respuestas usan el sobre `{ "message", "data", "success" }`.
+
+## Comunidad · Seguimiento y feed
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| `POST` | `/api/v1/community/users/{id}/follow` | Seguir usuario (201/400/404/409) |
+| `DELETE` | `/api/v1/community/users/{id}/follow` | Dejar de seguir usuario y actualizar contadores (200/404) |
+| `GET` | `/api/v1/community/feed/following` | Feed paginado de seguidos (200/422) |
+| `PUT` | `/api/v1/community/me/interests` | Configurar intereses (200/400/409) |
+| `GET` | `/api/v1/community/feed/recommended` | Recomendar publicados, sin comprados ni propios (200) |
+
+Documentación funcional:
+[`docs/HU-19_seguimiento_feed_intereses_y_recomendaciones.md`](docs/HU-19_seguimiento_feed_intereses_y_recomendaciones.md).

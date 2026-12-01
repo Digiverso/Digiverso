@@ -1,11 +1,11 @@
-"""Casos de uso FUN-58 a FUN-62 de Comunidad (HU-19)."""
+"""Casos de uso FUN-58 a FUN-62 del módulo Comunidad (HU-19)."""
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Any, Callable, Protocol, Sequence
 
-from app.cache.community_feed import InMemoryCommunityFeedCache
+from app.cache.community_feed import CommunityFeedCache
 from app.domain.community import (
     CommunitySettings,
     RecommendationScore,
@@ -23,17 +23,23 @@ from app.repository.products import SQLiteProductRepository
 
 
 class PurchaseGateway(Protocol):
+    """Contrato mínimo para consultar a Comercio si el usuario compró un producto."""
+
     def tiene_compra(self, product_id: str, user_id: str) -> bool: ...
 
 
 class LicensePurchaseGateway:
+    """Adaptador local sobre las licencias vigentes de Catálogo.
+
+    Cuando el módulo Comercio exponga su API interna basta con sustituir este
+    adaptador; el servicio de recomendaciones no cambia.
+    """
+
     def __init__(self, product_repository: SQLiteProductRepository) -> None:
         self.product_repository = product_repository
 
     def tiene_compra(self, product_id: str, user_id: str) -> bool:
-        return (
-            self.product_repository.active_license_for(product_id, user_id) is not None
-        )
+        return self.product_repository.active_license_for(product_id, user_id) is not None
 
 
 def _iso(value: datetime) -> str:
@@ -41,13 +47,15 @@ def _iso(value: datetime) -> str:
 
 
 class CommunityService:
+    """Orquesta seguimiento, feed, intereses y recomendaciones."""
+
     def __init__(
         self,
         repository: SQLiteCommunityRepository,
         product_repository: SQLiteProductRepository,
         category_repository: SQLiteCategoryRepository,
         account_provider: Callable[[str], Any],
-        cache: InMemoryCommunityFeedCache,
+        cache: CommunityFeedCache,
         settings: CommunitySettings,
         clock: Callable[[], datetime] | None = None,
         purchase_gateway: PurchaseGateway | None = None,
@@ -62,6 +70,10 @@ class CommunityService:
         self.purchase_gateway = purchase_gateway or LicensePurchaseGateway(
             product_repository
         )
+
+    # --------------------------------------------------------------- helpers
+    def _now(self) -> datetime:
+        return self.clock()
 
     def _ensure_user(self, usuario_id: str) -> None:
         if self.account_provider(usuario_id) is None:
@@ -87,10 +99,10 @@ class CommunityService:
         for usuario in usuarios:
             self.cache.invalidate(usuario)
 
+    # -------------------------------------------------- FUN-58 / FUN-59
     def follow(self, seguidor_id: str, seguido_id: str) -> dict[str, Any]:
-        if seguidor_id == seguido_id:
-            validate_follow(seguidor_id, seguido_id, 0, self.settings)
-        self._ensure_user(seguido_id)
+        # El auto-seguimiento se rechaza en dominio antes de consultar la cuenta:
+        # es una regla de negocio, no depende de que el actor esté registrado.
         validate_follow(
             seguidor_id,
             seguido_id,
@@ -98,10 +110,9 @@ class CommunityService:
             self.settings,
             ya_sigue=self.repository.is_following(seguidor_id, seguido_id),
         )
-        fecha = self.clock()
-        self.repository.follow(
-            seguidor_id, seguido_id, fecha, self.settings.max_following
-        )
+        self._ensure_user(seguido_id)
+        fecha = self._now()
+        self.repository.follow(seguidor_id, seguido_id, fecha)
         datos_seguidor = self.repository.recompute_stats(seguidor_id, fecha)
         datos_seguido = self.repository.recompute_stats(seguido_id, fecha)
         self._invalidate(seguidor_id, seguido_id)
@@ -116,7 +127,7 @@ class CommunityService:
     def unfollow(self, seguidor_id: str, seguido_id: str) -> dict[str, Any]:
         self._ensure_user(seguido_id)
         eliminado = self.repository.unfollow(seguidor_id, seguido_id)
-        fecha = self.clock()
+        fecha = self._now()
         datos_seguidor = self.repository.recompute_stats(seguidor_id, fecha)
         datos_seguido = self.repository.recompute_stats(seguido_id, fecha)
         self._invalidate(seguidor_id, seguido_id)
@@ -128,18 +139,21 @@ class CommunityService:
             "totalSeguidores": datos_seguido["seguidores"],
         }
 
+    # --------------------------------------------------------- FUN-60
     def following_feed(
-        self, usuario_id: str, pagina: int, tamanio_pagina: int | None
+        self, usuario_id: str, pagina: int, tamanio_pagina: int
     ) -> dict[str, Any]:
-        tamanio_pagina = tamanio_pagina or self.settings.default_page_size
         pagina, tamanio_pagina = validate_pagination(
             pagina, tamanio_pagina, self.settings
         )
         seguidos = self.repository.followed_ids(usuario_id)
         publicados = [
-            producto for producto in self._published() if producto.autor_id in seguidos
+            producto
+            for producto in self._published()
+            if producto.autor_id in seguidos
         ]
         firma = (tuple(seguidos), self._product_signature(publicados))
+
         items = self.cache.get_feed(usuario_id, firma)
         if items is None:
             items = [self._feed_item(producto) for producto in publicados]
@@ -173,11 +187,13 @@ class CommunityService:
             ),
         }
 
+    # --------------------------------------------------------- FUN-61
     def set_interests(
         self, usuario_id: str, categorias: Sequence[str]
     ) -> dict[str, Any]:
         activas = {
-            categoria.id for categoria in self.category_repository.list_active()
+            categoria.id
+            for categoria in self.category_repository.list_active()
         }
         limpias = normalize_interests(categorias, activas, self.settings)
         self.repository.replace_interests(usuario_id, list(limpias))
@@ -188,24 +204,17 @@ class CommunityService:
             "maximo": self.settings.max_interests,
         }
 
+    # --------------------------------------------------------- FUN-62
     def recommendations(self, usuario_id: str) -> dict[str, Any]:
         intereses = self.repository.interests(usuario_id)
         comprados = set(self.repository.purchased_ids(usuario_id))
         publicados = self._published()
-        populares = {
-            producto.id: sum(
-                1
-                for licencia in self.product_repository.list_licenses(producto.id)
-                if licencia["vigente"]
-            )
-            for producto in publicados
-        }
         firma = (
             tuple(intereses),
             tuple(comprados),
             self._product_signature(publicados),
-            tuple(sorted(populares.items())),
         )
+
         items = self.cache.get_recommendations(usuario_id, firma)
         if items is None:
             nombres = {
@@ -218,12 +227,17 @@ class CommunityService:
                     continue
                 if self.purchase_gateway.tiene_compra(producto.id, usuario_id):
                     continue
+                total_compras = sum(
+                    1
+                    for licencia in self.product_repository.list_licenses(producto.id)
+                    if licencia["vigente"]
+                )
                 candidatos.append(
                     score_recommendation(
                         producto,
                         intereses,
-                        populares[producto.id],
-                        ahora=self.clock(),
+                        total_compras,
+                        ahora=self._now(),
                         settings=self.settings,
                         nombres_categorias=nombres,
                     )
@@ -248,9 +262,7 @@ class CommunityService:
         candidato: RecommendationScore, nombres: dict[str, str]
     ) -> dict[str, Any]:
         producto = candidato.producto
-        categoria = (
-            producto.categorias[0] if producto.categorias else producto.categoria_id
-        )
+        categoria = producto.categorias[0] if producto.categorias else producto.categoria_id
         return {
             "productId": producto.id,
             "nombre": producto.nombre,

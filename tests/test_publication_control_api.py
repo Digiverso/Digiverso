@@ -1,271 +1,309 @@
+"""Pruebas de aceptación de HU-11 sobre la API de control de publicaciones."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
-from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import PASSWORD, extraer_token, payload_registro
+from app.domain.product import ESTADO_RECHAZADO
+from app.domain.publication_review import CHECKLIST_ITEMS, EVENTO_PRODUCT_REVIEWED
+from app.repository.notifications import notification_repository
+from tests.conftest import CATEGORIES_URL, PRODUCTS_URL
 
+QUEUE_URL = "/api/v1/catalog/publication-control/queue"
 CONTROL_URL = "/api/v1/catalog/publication-control"
-QUEUE_URL = f"{CONTROL_URL}/queue"
-PRODUCTS_URL = "/api/v1/catalog/products"
-NOTIFICATIONS_URL = "/api/v1/users/me/notifications"
 
 ADMIN = {"X-Actor-Id": "usr_admin", "X-Actor-Roles": "administrador"}
 PRODUCTOR = {"X-Actor-Id": "usr_010", "X-Actor-Roles": "productor"}
-
-CHECKLIST = {
-    "autoria": True,
-    "edad": True,
-    "derechos": True,
-    "contenido": True,
-    "funciones": True,
-}
+CHECKLIST = {item: True for item in CHECKLIST_ITEMS}
 
 
-def crear_en_revision(
-    client: TestClient,
-    create_product: Callable[..., Any],
-    *,
-    headers: dict[str, str] | None = None,
-    nombre: str | None = None,
+@pytest.fixture(autouse=True)
+def _reset_notificaciones() -> Any:
+    notification_repository.reset()
+    yield
+    notification_repository.reset()
+
+
+def _body(response) -> dict[str, Any]:
+    return response.json()
+
+
+def _id(response) -> str:
+    return _body(response)["data"]["id"]
+
+
+def _en_revision(
+    client: TestClient, create_product: Callable[..., Any], **cambios: object
 ) -> str:
-    actor = headers or PRODUCTOR
-    respuesta = create_product(
-        headers=actor,
-        nombre=nombre or f"Producto revisión {uuid4().hex[:8]}",
-        descripcion="Descripción completa del producto para revisión.",
-    )
-    assert respuesta.status_code == 201, respuesta.text
-    producto_id = respuesta.json()["data"]["id"]
-    envio = client.post(f"{PRODUCTS_URL}/{producto_id}/submit-review", headers=actor)
-    assert envio.status_code == 200, envio.text
-    return producto_id
-
-
-def eventos_de(client: TestClient, producto_id: str) -> list[dict[str, Any]]:
-    repositorio = client.app.state.publication_control_service.audit_repository
-    return repositorio.list_for_entity(producto_id, entidad="producto")
-
-
-def crear_cuenta_verificada(client: TestClient, email_gateway, correo: str) -> str:
-    registro = client.post(
-        "/api/v1/auth/register", json=payload_registro(correo=correo)
-    )
-    token = extraer_token(email_gateway)
-    client.post("/api/v1/auth/email/verify", json={"token": token})
-    return registro.json()["data"]["userId"]
-
-
-def headers_de(client: TestClient, correo: str) -> dict[str, str]:
+    product_id = _id(create_product(headers=PRODUCTOR, **cambios))
     respuesta = client.post(
-        "/api/v1/auth/login", json={"correo": correo, "password": PASSWORD}
+        f"{PRODUCTS_URL}/{product_id}/submit-review", headers=PRODUCTOR
     )
-    return {"Authorization": f"Bearer {respuesta.json()['data']['accessToken']}"}
+    assert respuesta.status_code == 200
+    return product_id
 
 
-def test_cola_solo_en_revision_ordenada_y_con_expediente(
-    client: TestClient, create_product: Callable[..., Any], clock: dict[str, datetime]
-) -> None:
-    client.app.state.product_service.clock = lambda: clock["now"]
-    inicio = datetime(2026, 2, 1, 8, 0, tzinfo=timezone.utc)
-    clock["now"] = inicio
-    primero = crear_en_revision(client, create_product, nombre="Producto revision uno")
-    clock["now"] = inicio + timedelta(minutes=5)
-    segundo = crear_en_revision(client, create_product, nombre="Producto revision dos")
-    borrador = create_product(headers=PRODUCTOR, nombre="Producto borrador").json()["data"]["id"]
+def _bandeja(cuenta_id: str) -> list[Any]:
+    items, _ = notification_repository.listar(
+        cuenta_id,
+        ahora=datetime.now(timezone.utc) + timedelta(seconds=1),
+        limite=20,
+        offset=0,
+    )
+    return items
+
+
+# Caso 1: aprobar publicación -------------------------------------------------
+def test_aprobar_publicacion_indexa_notifica_y_audita(
+    client: TestClient, create_product: Callable[..., Any]
+):
+    product_id = _en_revision(client, create_product)
+
+    respuesta = client.patch(
+        f"{CONTROL_URL}/{product_id}/approve",
+        json={"checklist": CHECKLIST},
+        headers=ADMIN,
+    )
+
+    assert respuesta.status_code == 200
+    cuerpo = _body(respuesta)
+    assert cuerpo["success"] is True
+    assert cuerpo["message"] == "Publicación aprobada correctamente."
+    assert set(cuerpo["data"]) == {
+        "productoId",
+        "estado",
+        "fechaPublicacion",
+        "notificado",
+    }
+    assert cuerpo["data"]["productoId"] == product_id
+    assert cuerpo["data"]["estado"] == "publicado"
+    assert cuerpo["data"]["notificado"] is True
+    assert _body(client.get(f"{PRODUCTS_URL}/{product_id}"))["data"]["estado"] == "publicado"
+
+    #indexación: el producto publicado aparece en la búsqueda.
+    resultados = _body(client.get(f"{PRODUCTS_URL}?q=ilustraciones"))
+    assert any(item["id"] == product_id for item in resultados["data"]["items"])
+
+    eventos = client.app.state.event_bus.events(EVENTO_PRODUCT_REVIEWED)
+    assert len(eventos) == 1
+    assert eventos[0]["payload"]["decision"] == "aprobado"
+    assert eventos[0]["payload"]["productoId"] == product_id
+    assert eventos[0]["payload"]["checklist"] == CHECKLIST
+
+    notificaciones = _bandeja("usr_010")
+    assert len(notificaciones) == 1
+    assert notificaciones[0].tipo.value == "producto_publicado"
+    assert "aprobado" in notificaciones[0].mensaje
+
+    auditoria = client.app.state.publication_control_service.audit_repository.list_for_entity(
+        product_id, entidad="producto"
+    )
+    decision = auditoria[-1]
+    assert decision["accion"] == "aprobar_publicacion"
+    assert decision["actorId"] == "usr_admin"
+    assert decision["cambios"]["evidencia"]["checklist"] == CHECKLIST
+
+
+# Caso 2: rechazar sin motivo --------------------------------------------------
+def test_rechazar_sin_motivo_devuelve_400_y_no_cambia(
+    client: TestClient, create_product: Callable[..., Any]
+):
+    product_id = _en_revision(client, create_product)
+
+    respuesta = client.patch(
+        f"{CONTROL_URL}/{product_id}/reject",
+        json={"observacion": "No cumple."},
+        headers=ADMIN,
+    )
+
+    assert respuesta.status_code == 400
+    assert _body(respuesta)["data"]["codigo"] == "REVIEW_DECISION_INVALID"
+    assert _body(client.get(f"{PRODUCTS_URL}/{product_id}"))["data"]["estado"] == "en_revision"
+    assert client.app.state.event_bus.events(EVENTO_PRODUCT_REVIEWED) == []
+
+
+def test_rechazar_con_motivo_vacio_devuelve_400(
+    client: TestClient, create_product: Callable[..., Any]
+):
+    product_id = _en_revision(client, create_product)
+
+    respuesta = client.patch(
+        f"{CONTROL_URL}/{product_id}/reject",
+        json={"motivo": "   ", "observacion": "Sin detalle."},
+        headers=ADMIN,
+    )
+
+    assert respuesta.status_code == 400
+    assert _body(respuesta)["data"]["codigo"] == "REVIEW_DECISION_INVALID"
+
+
+def test_rechazar_registra_motivo_y_permite_corregir_y_reenviar(
+    client: TestClient, create_product: Callable[..., Any]
+):
+    product_id = _en_revision(client, create_product)
+
+    respuesta = client.patch(
+        f"{CONTROL_URL}/{product_id}/reject",
+        json={
+            "motivo": "derechos_no_aclarados",
+            "observacion": "Falta el permiso del ilustrador.",
+        },
+        headers=ADMIN,
+    )
+
+    assert respuesta.status_code == 200
+    datos = _body(respuesta)["data"]
+    assert datos == {
+        "productoId": product_id,
+        "estado": ESTADO_RECHAZADO,
+        "motivo": "derechos_no_aclarados",
+        "observacion": "Falta el permiso del ilustrador.",
+    }
+    notificaciones = _bandeja("usr_010")
+    assert len(notificaciones) == 1
+    assert notificaciones[0].tipo.value == "producto_rechazado"
+    assert "derechos_no_aclarados" in notificaciones[0].mensaje
+    assert "Falta el permiso del ilustrador." in notificaciones[0].mensaje
+
+    eventos = client.app.state.event_bus.events(EVENTO_PRODUCT_REVIEWED)
+    assert eventos[0]["payload"]["motivo"] == "derechos_no_aclarados"
+    assert eventos[0]["payload"]["observacion"] == "Falta el permiso del ilustrador."
+
+    # El productor corrige y reenvía; el administrador aprueba en el nuevo ciclo.
+    assert (
+        client.patch(
+            f"{PRODUCTS_URL}/{product_id}",
+            json={"descripcion": "Ilustraciones con licencia documentada."},
+            headers=PRODUCTOR,
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"{PRODUCTS_URL}/{product_id}/submit-review", headers=PRODUCTOR
+        ).status_code
+        == 200
+    )
+    assert (
+        client.patch(
+            f"{CONTROL_URL}/{product_id}/approve",
+            json={"checklist": CHECKLIST},
+            headers=ADMIN,
+        ).status_code
+        == 200
+    )
+    assert len(_bandeja("usr_010")) == 2
+
+
+# Caso 3: acceso no administrador ---------------------------------------------
+def test_productor_no_puede_consultar_la_cola(client: TestClient):
+    respuesta = client.get(QUEUE_URL, headers=PRODUCTOR)
+
+    assert respuesta.status_code == 403
+    assert _body(respuesta)["data"]["codigo"] == "REVIEW_FORBIDDEN"
+
+
+# Caso 4: separación de funciones ---------------------------------------------
+def test_administrador_no_puede_revisar_producto_propio(
+    client: TestClient, create_product: Callable[..., Any]
+):
+    admin_autor = {
+        "X-Actor-Id": "usr_admin",
+        "X-Actor-Roles": "administrador,productor",
+    }
+    product_id = _id(create_product(headers=admin_autor))
+    client.post(f"{PRODUCTS_URL}/{product_id}/submit-review", headers=admin_autor)
+
+    aprobacion = client.patch(
+        f"{CONTROL_URL}/{product_id}/approve",
+        json={"checklist": CHECKLIST},
+        headers=admin_autor,
+    )
+    rechazo = client.patch(
+        f"{CONTROL_URL}/{product_id}/reject",
+        json={"motivo": "otro", "observacion": "Conflicto de interés."},
+        headers=admin_autor,
+    )
+
+    assert aprobacion.status_code == rechazo.status_code == 403
+    assert (
+        _body(aprobacion)["data"]["codigo"] == "REVIEW_SEPARATION_OF_DUTIES"
+    )
+    assert _body(client.get(f"{PRODUCTS_URL}/{product_id}"))["data"]["estado"] == "en_revision"
+
+
+# Caso 5 y estructura de la cola ------------------------------------------------
+def test_cola_solo_en_revision_ordenada_por_fecha_de_envio(
+    client: TestClient, create_product: Callable[..., Any], product_service
+):
+    reciente = _en_revision(client, create_product, nombre="Pack reciente")
+    antiguo = _en_revision(client, create_product, nombre="Pack antiguo")
+    borrador = _id(create_product(headers=PRODUCTOR, nombre="Pack borrador"))
+
+    ahora = datetime.now(timezone.utc)
+    for product_id, fecha in (
+        (antiguo, ahora - timedelta(hours=3)),
+        (reciente, ahora - timedelta(minutes=5)),
+    ):
+        product = product_service.repository.get(product_id)
+        product.estado_desde = fecha
+        product_service.repository.update(product)
 
     respuesta = client.get(QUEUE_URL, headers=ADMIN)
 
     assert respuesta.status_code == 200
-    cuerpo = respuesta.json()
-    assert cuerpo["message"] == "Cola de revisión consultada correctamente."
-    assert cuerpo["data"]["total"] == 2
-    ids = [item["productoId"] for item in cuerpo["data"]["items"]]
-    assert ids == [primero, segundo]
-    assert borrador not in ids
-    for item in cuerpo["data"]["items"]:
-        assert set(item) == {
-            "producto",
-            "productoId",
-            "autorId",
-            "autor",
-            "fechaEnvio",
-            "medios",
-            "politicas",
-        }
-        assert item["producto"]["estado"] == "en_revision"
-        assert item["autorId"] == "usr_010"
-        assert item["medios"]
-        assert "CAT-09" in item["politicas"]
-
-
-def test_cola_requiere_rol_administrador(client: TestClient) -> None:
-    respuesta = client.get(QUEUE_URL, headers=PRODUCTOR)
-
-    assert respuesta.status_code == 403
-    assert respuesta.json()["data"]["codigo"] == "CATALOG_FORBIDDEN"
-
-
-def test_aprobar_con_checklist_publica_e_indexa(
-    client: TestClient, create_product: Callable[..., Any]
-) -> None:
-    nombre = f"Aprobada {uuid4().hex[:8]}"
-    producto_id = crear_en_revision(client, create_product, nombre=nombre)
-
-    respuesta = client.patch(
-        f"{CONTROL_URL}/{producto_id}/approve", json=CHECKLIST, headers=ADMIN
-    )
-
-    assert respuesta.status_code == 200
-    cuerpo = respuesta.json()
-    assert cuerpo["message"] == "Publicación aprobada correctamente."
-    assert cuerpo["data"]["productoId"] == producto_id
-    assert cuerpo["data"]["estado"] == "publicado"
-    assert cuerpo["data"]["fechaPublicacion"]
-    assert cuerpo["data"]["notificado"] is True
-    detalle = client.get(f"{PRODUCTS_URL}/{producto_id}").json()["data"]
-    assert detalle["estado"] == "publicado"
-    assert client.get(PRODUCTS_URL, params={"q": nombre}).json()["data"]["total"] == 1
-    eventos = [evento for evento in eventos_de(client, producto_id) if evento["accion"] == "product.reviewed"]
-    assert len(eventos) == 1
-    assert eventos[0]["cambios"]["decision"] == "aprobado"
-    assert eventos[0]["cambios"]["checklist"] == CHECKLIST
-    assert eventos[0]["cambios"]["evidencia"]["nombre"] == nombre
-    assert eventos[0]["cambios"]["notificado"] is True
-
-
-def test_aprobar_con_checklist_incompleto_devuelve_400_sin_cambios(
-    client: TestClient, create_product: Callable[..., Any]
-) -> None:
-    producto_id = crear_en_revision(client, create_product)
-    checklist = {**CHECKLIST, "derechos": False}
-
-    respuesta = client.patch(
-        f"{CONTROL_URL}/{producto_id}/approve", json=checklist, headers=ADMIN
-    )
-
-    assert respuesta.status_code == 400
-    assert respuesta.json()["data"]["codigo"] == "CAT-14"
-    assert respuesta.json()["data"]["camposFaltantes"] == ["derechos"]
-    assert client.get(f"{PRODUCTS_URL}/{producto_id}").json()["data"]["estado"] == "en_revision"
-    assert not [
-        evento
-        for evento in eventos_de(client, producto_id)
-        if evento["accion"] == "product.reviewed"
-    ]
-
-
-def test_rechazar_sin_motivo_devuelve_400_sin_cambios(
-    client: TestClient, create_product: Callable[..., Any]
-) -> None:
-    producto_id = crear_en_revision(client, create_product)
-
-    respuesta = client.patch(
-        f"{CONTROL_URL}/{producto_id}/reject",
-        json={"observacion": "Falta la licencia."},
-        headers=ADMIN,
-    )
-
-    assert respuesta.status_code == 400
-    assert respuesta.json()["data"]["codigo"] == "CAT-14"
-    assert "motivo" in respuesta.json()["data"]["camposFaltantes"]
-    assert client.get(f"{PRODUCTS_URL}/{producto_id}").json()["data"]["estado"] == "en_revision"
-
-
-def test_rechazar_con_motivo_y_observacion_devuelve_200(
-    client: TestClient, create_product: Callable[..., Any]
-) -> None:
-    producto_id = crear_en_revision(client, create_product)
-
-    respuesta = client.patch(
-        f"{CONTROL_URL}/{producto_id}/reject",
-        json={"motivo": "Derechos de autor no acreditados", "observacion": "Adjuntar contrato."},
-        headers=ADMIN,
-    )
-
-    assert respuesta.status_code == 200
-    cuerpo = respuesta.json()
-    assert cuerpo["data"] == {
-        "productoId": producto_id,
-        "estado": "rechazado",
-        "motivo": "Derechos de autor no acreditados",
-        "observacion": "Adjuntar contrato.",
-        "notificado": True,
+    datos = _body(respuesta)["data"]
+    assert datos["total"] == 2
+    assert [item["producto"]["id"] for item in datos["items"]] == [antiguo, reciente]
+    assert borrador not in [item["producto"]["id"] for item in datos["items"]]
+    primero = datos["items"][0]
+    assert set(primero) == {
+        "producto",
+        "autor",
+        "fechaEnvio",
+        "medios",
+        "politicasAplicables",
     }
-    assert client.get(f"{PRODUCTS_URL}/{producto_id}").json()["data"]["estado"] == "rechazado"
-    eventos = eventos_de(client, producto_id)
-    assert eventos[-1]["cambios"]["motivo"] == "Derechos de autor no acreditados"
-    assert eventos[-1]["cambios"]["observacion"] == "Adjuntar contrato."
+    assert primero["autor"] == {"id": "usr_010", "nombre": "Autor Digiverso"}
+    assert primero["medios"][0]["tipo"] == "imagen"
+    assert {politica["codigo"] for politica in primero["politicasAplicables"]} >= {
+        "CAT-01",
+        "CAT-03",
+        "CAT-09",
+        "CAT-14",
+    }
 
 
-def test_rechazo_mantiene_producto_corregible_y_permite_reenvio(
+def test_checklist_incompleto_devuelve_400_y_no_cambia(
     client: TestClient, create_product: Callable[..., Any]
-) -> None:
-    producto_id = crear_en_revision(client, create_product)
-    client.patch(
-        f"{CONTROL_URL}/{producto_id}/reject",
-        json={"motivo": "CAT-14", "observacion": "Corregir descripción."},
+):
+    product_id = _en_revision(client, create_product)
+
+    respuesta = client.patch(
+        f"{CONTROL_URL}/{product_id}/approve",
+        json={"checklist": {"autoria": True, "edad": True}},
         headers=ADMIN,
     )
 
-    reenvio = client.post(f"{PRODUCTS_URL}/{producto_id}/submit-review", headers=PRODUCTOR)
-
-    assert reenvio.status_code == 200
-    assert reenvio.json()["data"]["estado"] == "en_revision"
-    assert producto_id in [
-        item["productoId"] for item in client.get(QUEUE_URL, headers=ADMIN).json()["data"]["items"]
-    ]
+    assert respuesta.status_code == 400
+    assert _body(respuesta)["data"]["faltantes"] == ["derechos", "contenido", "funciones"]
+    assert _body(client.get(f"{PRODUCTS_URL}/{product_id}"))["data"]["estado"] == "en_revision"
 
 
-def test_administrador_no_puede_revisar_producto_propio(
-    client: TestClient, create_product: Callable[..., Any]
-) -> None:
-    producto_id = crear_en_revision(client, create_product, headers=ADMIN)
-
+def test_producto_inexistente_devuelve_404(client: TestClient):
     respuesta = client.patch(
-        f"{CONTROL_URL}/{producto_id}/approve", json=CHECKLIST, headers=ADMIN
+        f"{CONTROL_URL}/prod_999/approve",
+        json={"checklist": CHECKLIST},
+        headers=ADMIN,
     )
-
-    assert respuesta.status_code == 403
-    assert respuesta.json()["data"]["codigo"] == "SEPARACION_DE_FUNCIONES"
-    assert client.get(f"{PRODUCTS_URL}/{producto_id}").json()["data"]["estado"] == "en_revision"
-
-
-def test_producto_inexistente_devuelve_404(client: TestClient) -> None:
-    respuesta = client.patch(
-        f"{CONTROL_URL}/prod_inexistente/approve", json=CHECKLIST, headers=ADMIN
-    )
-
     assert respuesta.status_code == 404
-    assert respuesta.json()["data"]["codigo"] == "PRODUCT_NOT_FOUND"
 
 
-def test_notificacion_al_productor_incluye_decision_y_motivo(
-    client: TestClient, create_product: Callable[..., Any], email_gateway
-) -> None:
-    autor_id = crear_cuenta_verificada(client, email_gateway, "productor@example.com")
-    headers_autor = {"X-Actor-Id": autor_id, "X-Actor-Roles": "productor"}
-    producto_id = crear_en_revision(client, create_product, headers=headers_autor)
-
-    decision = client.patch(
-        f"{CONTROL_URL}/{producto_id}/reject",
-        json={"motivo": "Contenido no apto", "observacion": "Revisar imágenes."},
-        headers=ADMIN,
-    )
-    bandeja = client.get(NOTIFICATIONS_URL, headers=headers_de(client, "productor@example.com"))
-
-    assert decision.status_code == 200
-    assert decision.json()["data"]["notificado"] is True
-    assert bandeja.status_code == 200
-    rechazos = [
-        item
-        for item in bandeja.json()["data"]["items"]
-        if item["tipo"] == "producto_rechazado"
-    ]
-    assert rechazos
-    assert "rechazado" in rechazos[0]["mensaje"]
-    assert "Contenido no apto" in rechazos[0]["mensaje"]
+def test_categoria_y_productos_requeridos_no_se_rompen(client: TestClient):
+    """La cola no altera el comportamiento de HU-07/HU-08."""
+    assert client.get(CATEGORIES_URL).status_code == 200
+    assert client.get(PRODUCTS_URL).status_code == 200

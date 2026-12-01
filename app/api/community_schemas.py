@@ -1,4 +1,4 @@
-"""Esquemas de seguimiento, feed y recomendaciones (HU-19)."""
+"""Esquemas Pydantic de seguimiento, feed y recomendaciones (HU-19)."""
 
 from __future__ import annotations
 

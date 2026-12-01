@@ -1,19 +1,21 @@
+"""Endpoints documentados de HU-11: control de publicaciones (SUB-13)."""
+
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends
 
-from app.api.deps import get_actor, get_publication_control_service
+from app.api.dependencies import get_admin_principal
+from app.api.deps import get_publication_control_service
 from app.api.schemas import (
-    PublicationApprovalData,
-    PublicationRejectRequest,
-    PublicationRejectionData,
-    ReviewChecklistRequest,
+    ApprovalData,
+    ApproveReviewRequest,
+    RejectReviewRequest,
+    RejectionData,
     ReviewQueueData,
+    ReviewQueueItem,
 )
 from app.core.responses import ApiResponse, ok
-from app.domain.actor import Actor
-from app.domain.publication_control import ReviewChecklist
-from app.services.publication_control import PublicationControlService
+from app.services.publication_control import Principal, PublicationControlService
 
 router = APIRouter(
     prefix="/api/v1/catalog/publication-control",
@@ -21,11 +23,10 @@ router = APIRouter(
 )
 
 _ERROR_RESPONSES = {
-    400: {"description": "Checklist incompleto o rechazo sin motivo/observación (CAT-14)."},
-    403: {"description": "Rol no administrador o revisión de producto propio."},
+    400: {"description": "Checklist incompleto o rechazo sin motivo CAT-14/observación."},
+    403: {"description": "No es administrador o revisa un producto propio."},
     404: {"description": "El producto no existe."},
     409: {"description": "El producto no está en revisión."},
-    422: {"description": "Datos de la decisión inválidos."},
 }
 
 
@@ -34,44 +35,55 @@ _ERROR_RESPONSES = {
     response_model=ApiResponse[ReviewQueueData],
     summary="Consultar cola de revisión (FUN-32 / PRC-32)",
     description=(
-        "Solo administradores. Devuelve los productos ``en_revision`` ordenados "
-        "por fecha de envío, con autor, medios y políticas aplicables."
+        "Solo administradores. Muestra los productos ``en_revision`` ordenados "
+        "por fecha de envío (antigüedad), con autor, medios y políticas CAT "
+        "aplicables."
     ),
     responses=_ERROR_RESPONSES,
 )
-def get_review_queue(
+def review_queue(
+    principal: Principal = Depends(get_admin_principal),
     service: PublicationControlService = Depends(get_publication_control_service),
-    actor: Actor = Depends(get_actor),
 ) -> ApiResponse[ReviewQueueData]:
-    items, total = service.queue(actor)
+    entries = service.queue(actor=principal)
+    politicas = service.politicas()
     return ok(
         "Cola de revisión consultada correctamente.",
-        ReviewQueueData(items=items, total=total),
+        ReviewQueueData(
+            items=[
+                ReviewQueueItem.from_entry(entry, politicas=politicas)
+                for entry in entries
+            ],
+            total=len(entries),
+        ),
     )
 
 
 @router.patch(
     "/{product_id}/approve",
-    response_model=ApiResponse[PublicationApprovalData],
+    response_model=ApiResponse[ApprovalData],
     summary="Aprobar publicación (FUN-33 / PRC-33)",
     description=(
-        "Exige checklist completo (autoría, edad, derechos, contenido y funciones), "
-        "publica el producto, actualiza el índice y emite ``product.reviewed``."
+        "Exige el checklist completo de autoría, edad, derechos, contenido y "
+        "funciones. Publica el producto, lo indexa, registra la evidencia y "
+        "notifica al productor."
     ),
     responses=_ERROR_RESPONSES,
-    status_code=status.HTTP_200_OK,
 )
 def approve_publication(
     product_id: str,
-    payload: ReviewChecklistRequest,
+    payload: ApproveReviewRequest,
+    principal: Principal = Depends(get_admin_principal),
     service: PublicationControlService = Depends(get_publication_control_service),
-    actor: Actor = Depends(get_actor),
-) -> ApiResponse[PublicationApprovalData]:
-    checklist = ReviewChecklist.from_mapping(payload.model_dump())
-    product, notificado = service.approve(product_id, actor=actor, checklist=checklist)
+) -> ApiResponse[ApprovalData]:
+    product, notificado = service.approve(
+        product_id,
+        actor=principal,
+        checklist=payload.checklist,
+    )
     return ok(
         "Publicación aprobada correctamente.",
-        PublicationApprovalData(
+        ApprovalData(
             producto_id=product.id,
             estado=product.estado,
             fecha_publicacion=product.estado_desde,
@@ -82,34 +94,32 @@ def approve_publication(
 
 @router.patch(
     "/{product_id}/reject",
-    response_model=ApiResponse[PublicationRejectionData],
+    response_model=ApiResponse[RejectionData],
     summary="Rechazar publicación (FUN-34 / PRC-34)",
     description=(
-        "Exige motivo CAT-14 y observación. Mantiene el producto rechazado para "
-        "corrección y reenvío, notifica al productor y emite ``product.reviewed``."
+        "Exige motivo CAT-14 y observación. Devuelve el producto a ``rechazado`` "
+        "para que el productor corrija y reenvíe; notifica la decisión."
     ),
     responses=_ERROR_RESPONSES,
-    status_code=status.HTTP_200_OK,
 )
 def reject_publication(
     product_id: str,
-    payload: PublicationRejectRequest,
+    payload: RejectReviewRequest,
+    principal: Principal = Depends(get_admin_principal),
     service: PublicationControlService = Depends(get_publication_control_service),
-    actor: Actor = Depends(get_actor),
-) -> ApiResponse[PublicationRejectionData]:
-    product, motivo, observacion, notificado = service.reject(
+) -> ApiResponse[RejectionData]:
+    product, _ = service.reject(
         product_id,
-        actor=actor,
+        actor=principal,
         motivo=payload.motivo,
         observacion=payload.observacion,
     )
     return ok(
         "Publicación rechazada correctamente.",
-        PublicationRejectionData(
+        RejectionData(
             producto_id=product.id,
             estado=product.estado,
-            motivo=motivo,
-            observacion=observacion,
-            notificado=notificado,
+            motivo=str(payload.motivo).strip(),
+            observacion=str(payload.observacion).strip(),
         ),
     )

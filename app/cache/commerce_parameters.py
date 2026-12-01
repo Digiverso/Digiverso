@@ -1,4 +1,4 @@
-"""Caché versionada de parámetros de Comercio."""
+"""Caché de parámetros de comercio con invalidación por número de versión."""
 
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ class CommerceParametersCache(Protocol):
 
 
 class InMemoryCommerceParametersCache:
+    """Guarda una única instantánea y solo la sirve si coincide la versión."""
+
     def __init__(self) -> None:
         self._snapshot: CommerceParameterSnapshot | None = None
         self._lock = Lock()

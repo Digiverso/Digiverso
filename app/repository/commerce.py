@@ -1,15 +1,14 @@
-"""Persistencia de compras, licencias y auditoría de descargas (HU-15)."""
+"""Persistencia de compras, licencias y descargas de Comercio (HU-15)."""
 
 from __future__ import annotations
 
 import sqlite3
-import json
 from datetime import datetime, timezone
 from typing import Any
 
+from app.domain.commerce import LICENSE_CONDITIONS, LICENSE_TYPE
+from app.domain.exceptions import DownloadLimitError
 from app.repository.database import Database
-
-CONDICIONES_LICENCIA = "Uso personal, sin edición ni reventa"
 
 
 def _iso(value: datetime) -> str:
@@ -17,643 +16,506 @@ def _iso(value: datetime) -> str:
 
 
 class SQLiteCommerceRepository:
+    """Operaciones atómicas sobre ``compras``, ``licencias`` y ``descargas``."""
+
     def __init__(self, database: Database) -> None:
         self.database = database
 
     @staticmethod
-    def _next_id(connection: sqlite3.Connection, table: str, prefix: str) -> str:
-        row = connection.execute(
-            f"SELECT COALESCE(MAX(CAST(substr(id, ?) AS INTEGER)), 0) + 1 AS next "
-            f"FROM {table} WHERE id GLOB ?",
-            (len(prefix) + 1, f"{prefix}[0-9]*"),
-        ).fetchone()
-        return f"{prefix}{int(row['next']):03d}"
-
-    def _issue_license(
-        self,
-        connection: sqlite3.Connection,
-        *,
-        purchase_id: str,
-        product_id: str,
-        buyer_id: str,
-        created_at: str,
-    ) -> str:
-        license_id = self._next_id(connection, "licencias", "lic_")
-        connection.execute(
-            """
-            INSERT INTO licencias
-                (id, producto_id, compra_id, actor_id, tipo, condiciones, vigente, creado_en)
-            VALUES (?, ?, ?, ?, 'estandar', ?, 1, ?)
-            """,
-            (
-                license_id,
-                product_id,
-                purchase_id,
-                buyer_id,
-                CONDICIONES_LICENCIA,
-                created_at,
-            ),
-        )
-        return license_id
-
-    def create_purchase(
-        self,
-        *,
-        purchase_id: str | None,
-        buyer_id: str,
-        product_id: str,
-        producer_id: str,
-        product_name: str,
-        estado_pago: str,
-        precio: int,
-        moneda: str,
-        commission: int,
-        net: int,
-        nombre_archivo: str,
-        archivo_path: str | None,
-        fecha: datetime,
-    ) -> dict[str, Any]:
-        if estado_pago not in {"pendiente", "pagada", "fallida"}:
-            raise ValueError("estado_pago debe ser pendiente, pagada o fallida")
-        created_at = _iso(fecha)
-        with self.database.connection() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            purchase_id = purchase_id or self._next_id(connection, "compras", "pur_")
-            connection.execute(
-                """
-                INSERT INTO compras
-                    (id, comprador_id, producto_id, productor_id, producto_nombre,
-                     estado_pago, precio, moneda, nombre_archivo, archivo_path, fecha_compra)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    purchase_id,
-                    buyer_id,
-                    product_id,
-                    producer_id,
-                    product_name,
-                    estado_pago,
-                    precio,
-                    moneda,
-                    nombre_archivo,
-                    archivo_path,
-                    created_at,
-                ),
-            )
-            if estado_pago == "pagada":
-                self._issue_license(
-                    connection,
-                    purchase_id=purchase_id,
-                    product_id=product_id,
-                    buyer_id=buyer_id,
-                    created_at=created_at,
-                )
-                self._insert_sale(
-                    connection,
-                    purchase_id=purchase_id,
-                    commission=commission,
-                    net=net,
-                    currency=moneda,
-                    fecha=created_at,
-                )
-        purchase = self.get_purchase(purchase_id)
-        if purchase is None:
-            raise RuntimeError("La compra insertada no pudo leerse.")
-        return purchase
-
-    def confirm_payment(
-        self,
-        purchase_id: str,
-        *,
-        fecha: datetime,
-        commission: int,
-        net: int,
-        currency: str,
-    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, bool]:
-        created_at = _iso(fecha)
-        with self.database.connection() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            purchase = connection.execute(
-                "SELECT * FROM compras WHERE id = ?", (purchase_id,)
-            ).fetchone()
-            if purchase is None:
-                return None, None, False
-            if purchase["estado_pago"] == "fallida":
-                return None, None, False
-            sale_created = False
-            sale = None
-            if purchase["estado_pago"] == "pendiente":
-                connection.execute(
-                    "UPDATE compras SET estado_pago = 'pagada' WHERE id = ?",
-                    (purchase_id,),
-                )
-                self._issue_license(
-                    connection,
-                    purchase_id=purchase_id,
-                    product_id=purchase["producto_id"],
-                    buyer_id=purchase["comprador_id"],
-                    created_at=created_at,
-                )
-                sale, sale_created = self._insert_sale(
-                    connection,
-                    purchase_id=purchase_id,
-                    commission=commission,
-                    net=net,
-                    currency=currency,
-                    fecha=created_at,
-                )
-            else:
-                sale_row = connection.execute(
-                    "SELECT * FROM ventas WHERE orden_id = ?", (purchase_id,)
-                ).fetchone()
-                sale = self._sale_data(sale_row) if sale_row else None
-        return self.get_purchase(purchase_id), sale, sale_created
-
-    @staticmethod
-    def _sale_data(row: sqlite3.Row) -> dict[str, Any]:
-        return {
-            "ventaId": row["id"],
-            "ordenId": row["orden_id"],
-            "productorId": row["productor_id"],
-            "productoId": row["producto_id"],
-            "producto": row["producto"],
-            "monto": row["monto"],
-            "comision": row["comision"],
-            "neto": row["neto"],
-            "moneda": row["moneda"],
-            "fecha": row["fecha"],
-            "liquidacionId": row["liquidacion_id"],
-        }
-
-    def _insert_sale(
-        self,
-        connection: sqlite3.Connection,
-        *,
-        purchase_id: str,
-        commission: int,
-        net: int,
-        currency: str,
-        fecha: str,
-    ) -> tuple[dict[str, Any] | None, bool]:
-        purchase = connection.execute(
-            "SELECT * FROM compras WHERE id = ?", (purchase_id,)
-        ).fetchone()
-        if purchase is None or purchase["estado_pago"] != "pagada":
-            return None, False
-        existing = connection.execute(
-            "SELECT * FROM ventas WHERE orden_id = ?", (purchase_id,)
-        ).fetchone()
-        if existing:
-            return self._sale_data(existing), False
-        sale_id = self._next_id(connection, "ventas", "sale_")
-        connection.execute(
-            """
-            INSERT INTO ventas
-                (id, orden_id, productor_id, producto_id, producto,
-                 monto, comision, neto, moneda, fecha)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                sale_id,
-                purchase_id,
-                purchase["productor_id"],
-                purchase["producto_id"],
-                purchase["producto_nombre"],
-                purchase["precio"],
-                commission,
-                net,
-                currency,
-                fecha,
-            ),
-        )
-        sale_row = connection.execute(
-            "SELECT * FROM ventas WHERE id = ?", (sale_id,)
-        ).fetchone()
-        sale = self._sale_data(sale_row)
-        connection.execute(
-            """
-            INSERT INTO auditoria_comercio
-                (entidad, entidad_id, accion, actor_id, fecha, detalles)
-            VALUES ('venta', ?, 'registrada', ?, ?, ?)
-            """,
-            (
-                sale_id,
-                "system:order.paid",
-                fecha,
-                json.dumps(
-                    {
-                        "ordenId": purchase_id,
-                        "productorId": purchase["productor_id"],
-                        "monto": purchase["precio"],
-                        "comision": commission,
-                        "neto": net,
-                        "moneda": currency,
-                    },
-                    ensure_ascii=False,
-                ),
-            ),
-        )
-        return sale, True
-
-    def get_sale_by_order(self, purchase_id: str) -> dict[str, Any] | None:
-        with self.database.connection() as connection:
-            row = connection.execute(
-                "SELECT * FROM ventas WHERE orden_id = ?", (purchase_id,)
-            ).fetchone()
-        return self._sale_data(row) if row else None
-
-    def record_sale_if_paid(
-        self,
-        purchase_id: str,
-        *,
-        commission: int,
-        net: int,
-        currency: str,
-        fecha: datetime,
-    ) -> tuple[dict[str, Any] | None, bool, str | None]:
-        with self.database.connection() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            purchase = connection.execute(
-                "SELECT estado_pago FROM compras WHERE id = ?", (purchase_id,)
-            ).fetchone()
-            if purchase is None:
-                return None, False, None
-            if purchase["estado_pago"] != "pagada":
-                return None, False, purchase["estado_pago"]
-            sale, created = self._insert_sale(
-                connection,
-                purchase_id=purchase_id,
-                commission=commission,
-                net=net,
-                currency=currency,
-                fecha=_iso(fecha),
-            )
-        return sale, created, "pagada"
-
-    def list_sales(
-        self,
-        producer_id: str,
-        *,
-        offset: int,
-        limit: int,
-        order: str,
-    ) -> dict[str, Any]:
-        direction = "ASC" if order == "fecha_asc" else "DESC"
-        with self.database.connection() as connection:
-            aggregate = connection.execute(
-                """
-                SELECT COUNT(*) AS total, COALESCE(SUM(monto), 0) AS total_monto,
-                       COALESCE(SUM(comision), 0) AS total_comision,
-                       COALESCE(SUM(neto), 0) AS total_neto
-                FROM ventas WHERE productor_id = ?
-                """,
-                (producer_id,),
-            ).fetchone()
-            rows = connection.execute(
-                "SELECT * FROM ventas WHERE productor_id = ? "
-                f"ORDER BY fecha {direction}, id {direction} LIMIT ? OFFSET ?",
-                (producer_id, limit, offset),
-            ).fetchall()
-        return {
-            "items": [self._sale_data(row) for row in rows],
-            "total": int(aggregate["total"]),
-            "totalMonto": int(aggregate["total_monto"]),
-            "totalComision": int(aggregate["total_comision"]),
-            "totalNeto": int(aggregate["total_neto"]),
-        }
-
-    def all_sales(self, producer_id: str) -> list[dict[str, Any]]:
-        with self.database.connection() as connection:
-            rows = connection.execute(
-                "SELECT * FROM ventas WHERE productor_id = ? ORDER BY fecha DESC, id DESC",
-                (producer_id,),
-            ).fetchall()
-        return [self._sale_data(row) for row in rows]
-
-    def list_payouts(
-        self,
-        producer_id: str,
-        *,
-        offset: int,
-        limit: int,
-        order: str,
-    ) -> tuple[list[dict[str, Any]], int]:
-        direction = "ASC" if order == "fecha_asc" else "DESC"
-        with self.database.connection() as connection:
-            total = connection.execute(
-                "SELECT COUNT(*) AS total FROM liquidaciones WHERE productor_id = ?",
-                (producer_id,),
-            ).fetchone()["total"]
-            rows = connection.execute(
-                "SELECT * FROM liquidaciones WHERE productor_id = ? "
-                f"ORDER BY creada_en {direction}, id {direction} LIMIT ? OFFSET ?",
-                (producer_id, limit, offset),
-            ).fetchall()
-        return [
-            {
-                "payoutId": row["id"],
-                "periodo": {
-                    "desde": row["periodo_desde"],
-                    "hasta": row["periodo_hasta"],
-                },
-                "total": row["total"],
-                "moneda": row["moneda"],
-                "estado": row["estado"],
-                "creadaEn": row["creada_en"],
-            }
-            for row in rows
-        ], int(total)
-
-    def all_payouts(self, producer_id: str) -> list[dict[str, Any]]:
-        with self.database.connection() as connection:
-            rows = connection.execute(
-                "SELECT * FROM liquidaciones WHERE productor_id = ? "
-                "ORDER BY creada_en DESC, id DESC",
-                (producer_id,),
-            ).fetchall()
-        return [
-            {
-                "payoutId": row["id"],
-                "periodo": {
-                    "desde": row["periodo_desde"],
-                    "hasta": row["periodo_hasta"],
-                },
-                "total": row["total"],
-                "moneda": row["moneda"],
-                "estado": row["estado"],
-                "creadaEn": row["creada_en"],
-            }
-            for row in rows
-        ]
-
-    def generate_due_payouts(
-        self,
-        *,
-        cutoff: datetime,
-        now: datetime,
-        minimum: int,
-        currency: str,
-    ) -> dict[str, Any]:
-        cutoff_text = _iso(cutoff)
-        now_text = _iso(now)
-        generated: list[dict[str, Any]] = []
-        below_minimum: dict[str, int] = {}
-        with self.database.connection() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            rows = connection.execute(
-                """
-                SELECT * FROM ventas
-                WHERE liquidacion_id IS NULL AND fecha <= ? AND moneda = ?
-                ORDER BY productor_id, fecha, id
-                """,
-                (cutoff_text, currency),
-            ).fetchall()
-            by_producer: dict[str, list[sqlite3.Row]] = {}
-            for row in rows:
-                by_producer.setdefault(row["productor_id"], []).append(row)
-            for producer_id, sales in by_producer.items():
-                total = sum(int(sale["neto"]) for sale in sales)
-                if total < minimum:
-                    below_minimum[producer_id] = total
-                    continue
-                payout_id = self._next_id(connection, "liquidaciones", "payout_")
-                dates = [sale["fecha"] for sale in sales]
-                connection.execute(
-                    """
-                    INSERT INTO liquidaciones
-                        (id, productor_id, periodo_desde, periodo_hasta,
-                         total, moneda, estado, creada_en)
-                    VALUES (?, ?, ?, ?, ?, ?, 'pendiente', ?)
-                    """,
-                    (
-                        payout_id,
-                        producer_id,
-                        min(dates),
-                        max(dates),
-                        total,
-                        currency,
-                        now_text,
-                    ),
-                )
-                connection.executemany(
-                    "UPDATE ventas SET liquidacion_id = ? WHERE id = ?",
-                    [(payout_id, sale["id"]) for sale in sales],
-                )
-                connection.execute(
-                    """
-                    INSERT INTO auditoria_comercio
-                        (entidad, entidad_id, accion, actor_id, fecha, detalles)
-                    VALUES ('liquidacion', ?, 'generada', ?, ?, ?)
-                    """,
-                    (
-                        payout_id,
-                        "system:payout_job",
-                        now_text,
-                        json.dumps(
-                            {
-                                "productorId": producer_id,
-                                "total": total,
-                                "moneda": currency,
-                                "ventas": [sale["id"] for sale in sales],
-                            },
-                            ensure_ascii=False,
-                        ),
-                    ),
-                )
-                generated.append(
-                    {
-                        "payoutId": payout_id,
-                        "productorId": producer_id,
-                        "periodo": {"desde": min(dates), "hasta": max(dates)},
-                        "total": total,
-                        "moneda": currency,
-                        "estado": "pendiente",
-                        "creadaEn": now_text,
-                    }
-                )
-        return {
-            "generadas": generated,
-            "porDebajoDelMinimo": below_minimum,
-            "minimo": minimum,
-            "fechaCorte": cutoff_text,
-        }
-
-    @staticmethod
-    def _purchase_data(row: sqlite3.Row) -> dict[str, Any]:
+    def _purchase(row: sqlite3.Row) -> dict[str, Any]:
         return {
             "id": row["id"],
-            "compradorId": row["comprador_id"],
             "productoId": row["producto_id"],
-            "estado": row["estado_pago"],
+            "compradorId": row["comprador_id"],
+            "estado": row["estado"],
+            "fechaCreacion": row["fecha_creacion"],
+            "fechaPago": row["fecha_pago"],
+            "licenciaId": row["licencia_id"],
             "precio": row["precio"],
             "moneda": row["moneda"],
+            "archivoClave": row["archivo_clave"],
             "nombreArchivo": row["nombre_archivo"],
-            "archivoPath": row["archivo_path"],
-            "descargas": row["descargas"],
-            "fechaCompra": row["fecha_compra"],
-            "licencia": (
-                {
-                    "id": row["licencia_id"],
-                    "estado": "activa" if row["vigente"] else "revocada",
-                    "condiciones": row["condiciones"],
-                    "fechaEmision": row["fecha_emision"],
-                }
-                if row["licencia_id"]
-                else None
-            ),
         }
 
     @staticmethod
-    def _purchase_select() -> str:
-        return """
-            SELECT c.id, c.comprador_id, c.producto_id, c.estado_pago, c.precio,
-                   c.moneda, c.nombre_archivo, c.archivo_path, c.descargas,
-                   c.fecha_compra, l.id AS licencia_id, l.vigente,
-                   l.condiciones, l.creado_en AS fecha_emision
-            FROM compras c
-            LEFT JOIN licencias l ON l.compra_id = c.id
-        """
-
-    def get_purchase(self, purchase_id: str) -> dict[str, Any] | None:
-        with self.database.connection() as connection:
-            row = connection.execute(
-                self._purchase_select() + " WHERE c.id = ?", (purchase_id,)
-            ).fetchone()
-        return self._purchase_data(row) if row else None
-
-    def get_license(self, license_id: str) -> dict[str, Any] | None:
-        with self.database.connection() as connection:
-            row = connection.execute(
-                """
-                SELECT l.id, l.producto_id, l.actor_id, l.vigente, l.condiciones,
-                       l.creado_en, l.compra_id
-                FROM licencias l WHERE l.id = ?
-                """,
-                (license_id,),
-            ).fetchone()
-        if row is None:
-            return None
+    def _license(row: sqlite3.Row) -> dict[str, Any]:
         return {
             "id": row["id"],
             "productoId": row["producto_id"],
             "compradorId": row["actor_id"],
-            "estado": "activa" if row["vigente"] else "revocada",
-            "condiciones": row["condiciones"],
+            "tipo": row["tipo"],
+            "vigente": bool(row["vigente"]),
             "fechaEmision": row["creado_en"],
-            "compraId": row["compra_id"],
+            "condiciones": LICENSE_CONDITIONS,
         }
 
-    def has_verified_purchase(self, product_id: str, buyer_id: str) -> bool:
-        """True only for a paid order or a current legacy license."""
+    def next_purchase_id(self) -> str:
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT COALESCE(MAX(CAST(substr(id, 5) AS INTEGER)), 0) + 1 AS siguiente "
+                "FROM compras WHERE id GLOB 'ord_[0-9]*'"
+            ).fetchone()
+        return f"ord_{int(row['siguiente']):03d}"
 
+    def register_purchase(
+        self,
+        product_id: str,
+        buyer_id: str,
+        *,
+        estado: str = "pagada",
+        fecha_creacion: datetime,
+        fecha_pago: datetime | None = None,
+        precio: int = 0,
+        moneda: str = "COP",
+        archivo_clave: str = "",
+        nombre_archivo: str = "",
+        purchase_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Registra una compra; la emisión de licencia es una operación aparte."""
+
+        compra_id = purchase_id or self.next_purchase_id()
+        with self.database.connection() as connection:
+            connection.execute(
+                """
+                INSERT INTO compras
+                    (id, producto_id, comprador_id, estado, fecha_creacion, fecha_pago,
+                     licencia_id, precio, moneda, archivo_clave, nombre_archivo)
+                VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
+                """,
+                (
+                    compra_id,
+                    product_id,
+                    buyer_id,
+                    estado,
+                    _iso(fecha_creacion),
+                    _iso(fecha_pago) if fecha_pago else None,
+                    precio,
+                    moneda,
+                    archivo_clave,
+                    nombre_archivo,
+                ),
+            )
+        compra = self.get_purchase(compra_id)
+        assert compra is not None
+        return compra
+
+    def get_purchase(self, purchase_id: str) -> dict[str, Any] | None:
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM compras WHERE id = ?", (purchase_id,)
+            ).fetchone()
+        return self._purchase(row) if row is not None else None
+
+    def get_license(self, license_id: str | None) -> dict[str, Any] | None:
+        if not license_id:
+            return None
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT id, producto_id, actor_id, tipo, vigente, creado_en "
+                "FROM licencias WHERE id = ?",
+                (license_id,),
+            ).fetchone()
+        return self._license(row) if row is not None else None
+
+    def active_license_for(
+        self, product_id: str, buyer_id: str
+    ) -> dict[str, Any] | None:
         with self.database.connection() as connection:
             row = connection.execute(
                 """
-                SELECT 1
-                FROM compras
-                WHERE producto_id = ? AND comprador_id = ? AND estado_pago = 'pagada'
-                UNION ALL
-                SELECT 1
-                FROM licencias l
-                WHERE l.producto_id = ? AND l.actor_id = ? AND l.vigente = 1
-                  AND (
-                    l.compra_id IS NULL
-                    OR EXISTS (
-                        SELECT 1 FROM compras c
-                        WHERE c.id = l.compra_id
-                          AND c.comprador_id = ?
-                          AND c.estado_pago = 'pagada'
-                    )
-                  )
-                LIMIT 1
+                SELECT id, producto_id, actor_id, tipo, vigente, creado_en
+                FROM licencias
+                WHERE producto_id = ? AND actor_id = ? AND vigente = 1
+                ORDER BY id LIMIT 1
                 """,
-                (product_id, buyer_id, product_id, buyer_id, buyer_id),
+                (product_id, buyer_id),
             ).fetchone()
-        return row is not None
+        return self._license(row) if row is not None else None
 
-    def list_purchases(
+    def issue_license(
         self,
-        buyer_id: str,
+        purchase_id: str,
         *,
-        offset: int,
-        limit: int,
-        order: str,
-    ) -> tuple[list[dict[str, Any]], int]:
-        direction = "ASC" if order == "fecha_asc" else "DESC"
-        with self.database.connection() as connection:
-            total = connection.execute(
-                "SELECT COUNT(*) AS total FROM compras WHERE comprador_id = ?",
-                (buyer_id,),
-            ).fetchone()["total"]
-            rows = connection.execute(
-                self._purchase_select()
-                + f" WHERE c.comprador_id = ? ORDER BY c.fecha_compra {direction}, c.id {direction} "
-                + "LIMIT ? OFFSET ?",
-                (buyer_id, limit, offset),
-            ).fetchall()
-        return [self._purchase_data(row) for row in rows], int(total)
+        fecha_emision: datetime,
+        license_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Emite una única licencia para la compra, dentro de una transacción.
 
-    def record_download(
+        Si la compra ya tiene licencia, la devuelve (idempotencia). Si el par
+        producto/comprador ya tiene una licencia vigente, la reutiliza sin
+        duplicar el acceso.
+        """
+
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            compra = connection.execute(
+                "SELECT id, producto_id, comprador_id, licencia_id FROM compras WHERE id = ?",
+                (purchase_id,),
+            ).fetchone()
+            if compra is None:
+                return None
+            if compra["licencia_id"]:
+                existente = connection.execute(
+                    "SELECT id, producto_id, actor_id, tipo, vigente, creado_en "
+                    "FROM licencias WHERE id = ?",
+                    (compra["licencia_id"],),
+                ).fetchone()
+                return self._license(existente) if existente else None
+
+            previa = connection.execute(
+                """
+                SELECT id, producto_id, actor_id, tipo, vigente, creado_en
+                FROM licencias
+                WHERE producto_id = ? AND actor_id = ? AND vigente = 1
+                ORDER BY id LIMIT 1
+                """,
+                (compra["producto_id"], compra["comprador_id"]),
+            ).fetchone()
+            if previa is not None:
+                connection.execute(
+                    "UPDATE compras SET licencia_id = ? WHERE id = ?",
+                    (previa["id"], purchase_id),
+                )
+                return self._license(previa)
+
+            if license_id is None:
+                numero = connection.execute(
+                    "SELECT COALESCE(MAX(CAST(substr(id, 5) AS INTEGER)), 0) + 1 AS siguiente "
+                    "FROM licencias WHERE id GLOB 'lic_[0-9]*'"
+                ).fetchone()
+                license_id = f"lic_{int(numero['siguiente']):03d}"
+            connection.execute(
+                """
+                INSERT INTO licencias (id, producto_id, actor_id, tipo, vigente, creado_en)
+                VALUES (?, ?, ?, ?, 1, ?)
+                """,
+                (
+                    license_id,
+                    compra["producto_id"],
+                    compra["comprador_id"],
+                    LICENSE_TYPE,
+                    _iso(fecha_emision),
+                ),
+            )
+            connection.execute(
+                "UPDATE compras SET licencia_id = ? WHERE id = ?",
+                (license_id, purchase_id),
+            )
+            return {
+                "id": license_id,
+                "productoId": compra["producto_id"],
+                "compradorId": compra["comprador_id"],
+                "tipo": LICENSE_TYPE,
+                "vigente": True,
+                "fechaEmision": _iso(fecha_emision),
+                "condiciones": LICENSE_CONDITIONS,
+            }
+
+    def count_downloads(self, license_id: str) -> int:
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT COUNT(*) AS total FROM descargas WHERE licencia_id = ?",
+                (license_id,),
+            ).fetchone()
+        return int(row["total"])
+
+    def reserve_download(
         self,
         *,
         purchase_id: str,
         license_id: str,
         product_id: str,
-        buyer_id: str,
+        actor_id: str,
         ip: str,
         fecha: datetime,
-        max_downloads: int,
-    ) -> bool:
+        limite: int,
+    ) -> int:
+        """Registra la descarga si no se agotó COM-09; devuelve el nuevo total."""
+
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            updated = connection.execute(
-                """
-                UPDATE compras SET descargas = descargas + 1
-                WHERE id = ? AND comprador_id = ? AND estado_pago = 'pagada'
-                    AND descargas < ?
-                    AND EXISTS (
-                        SELECT 1 FROM licencias
-                        WHERE compra_id = compras.id AND id = ? AND vigente = 1
-                    )
-                """,
-                (purchase_id, buyer_id, max_downloads, license_id),
+            total = int(
+                connection.execute(
+                    "SELECT COUNT(*) AS total FROM descargas WHERE licencia_id = ?",
+                    (license_id,),
+                ).fetchone()["total"]
             )
-            if updated.rowcount != 1:
-                return False
+            if total >= limite:
+                raise DownloadLimitError(
+                    "Se alcanzó el límite de descargas de la licencia.",
+                    details={
+                        "codigo": "DOWNLOAD_LIMIT_REACHED",
+                        "licenciaId": license_id,
+                        "limite": limite,
+                    },
+                )
             connection.execute(
                 """
-                INSERT INTO auditoria_descargas
+                INSERT INTO descargas
                     (compra_id, licencia_id, producto_id, actor_id, ip, fecha)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
+                (purchase_id, license_id, product_id, actor_id, ip, _iso(fecha)),
+            )
+            return total + 1
+
+    def history(
+        self, buyer_id: str, *, offset: int, limit: int
+    ) -> dict[str, Any]:
+        """Compras y licencias del comprador, ordenadas por fecha descendente."""
+
+        with self.database.connection() as connection:
+            total = int(
+                connection.execute(
+                    "SELECT COUNT(*) AS total FROM compras WHERE comprador_id = ?",
+                    (buyer_id,),
+                ).fetchone()["total"]
+            )
+            compras = connection.execute(
+                """
+                SELECT c.id, c.producto_id, c.estado,
+                       COALESCE(c.fecha_pago, c.fecha_creacion) AS fecha,
+                       c.precio, c.moneda, c.licencia_id,
+                       l.vigente AS licencia_vigente, l.creado_en AS licencia_fecha
+                FROM compras c
+                LEFT JOIN licencias l ON l.id = c.licencia_id
+                WHERE c.comprador_id = ?
+                ORDER BY fecha DESC, c.id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (buyer_id, limit, offset),
+            ).fetchall()
+            licencias = connection.execute(
+                """
+                SELECT l.id, l.producto_id, l.actor_id, l.tipo, l.vigente, l.creado_en,
+                       c.id AS compra_id, COALESCE(c.fecha_pago, c.fecha_creacion) AS fecha
+                FROM licencias l
+                JOIN compras c ON c.licencia_id = l.id
+                WHERE c.comprador_id = ?
+                ORDER BY fecha DESC, l.id DESC
+                """,
+                (buyer_id,),
+            ).fetchall()
+
+        return {
+            "total": total,
+            "compras": [
+                {
+                    "id": row["id"],
+                    "productoId": row["producto_id"],
+                    "estado": row["estado"],
+                    "fechaCompra": row["fecha"],
+                    "precio": row["precio"],
+                    "moneda": row["moneda"],
+                    "licenciaId": row["licencia_id"],
+                    "estadoLicencia": (
+                        "activa" if row["licencia_vigente"] else "inactiva"
+                    )
+                    if row["licencia_vigente"] is not None
+                    else None,
+                }
+                for row in compras
+            ],
+            "licencias": [
+                {
+                    "id": row["id"],
+                    "productoId": row["producto_id"],
+                    "compradorId": row["actor_id"],
+                    "estado": "activa" if row["vigente"] else "inactiva",
+                    "condiciones": LICENSE_CONDITIONS,
+                    "fechaEmision": row["creado_en"],
+                    "compraId": row["compra_id"],
+                }
+                for row in licencias
+            ],
+        }
+
+    # ------------------------------------------------------------------ HU-16
+    @staticmethod
+    def _sale(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "ventaId": row["id"],
+            "ordenId": row["orden_id"],
+            "productId": row["producto_id"],
+            "productorId": row["productor_id"],
+            "producto": row["producto"],
+            "monto": int(row["monto"]),
+            "comision": int(row["comision"]),
+            "neto": int(row["neto"]),
+            "moneda": row["moneda"],
+            "fecha": row["fecha"],
+        }
+
+    @staticmethod
+    def _payout(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "payoutId": row["id"],
+            "productorId": row["productor_id"],
+            "periodo": row["periodo"],
+            "total": int(row["total"]),
+            "moneda": row["moneda"],
+            "estado": row["estado"],
+            "fechaGeneracion": row["fecha_generacion"],
+        }
+
+    def get_sale_by_order(self, order_id: str) -> dict[str, Any] | None:
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT * FROM ventas WHERE orden_id = ?", (order_id,)
+            ).fetchone()
+        return self._sale(row) if row is not None else None
+
+    def create_sale(self, sale: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT * FROM ventas WHERE orden_id = ?", (sale["ordenId"],)
+            ).fetchone()
+            if existing is not None:
+                return self._sale(existing), False
+            numero = connection.execute(
+                "SELECT COALESCE(MAX(CAST(substr(id, 6) AS INTEGER)), 0) + 1 AS siguiente "
+                "FROM ventas WHERE id GLOB 'sale_[0-9]*'"
+            ).fetchone()
+            venta_id = sale.get("ventaId") or f"sale_{int(numero['siguiente']):03d}"
+            connection.execute(
+                """
+                INSERT INTO ventas
+                    (id, orden_id, producto_id, productor_id, producto, monto, comision, neto, moneda, fecha)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
                 (
-                    purchase_id,
-                    license_id,
-                    product_id,
-                    buyer_id,
-                    ip,
-                    _iso(fecha),
+                    venta_id,
+                    sale["ordenId"],
+                    sale["productId"],
+                    sale["productorId"],
+                    sale["producto"],
+                    int(sale["monto"]),
+                    int(sale["comision"]),
+                    int(sale["neto"]),
+                    sale["moneda"],
+                    sale["fecha"],
                 ),
             )
-        return True
+            row = connection.execute(
+                "SELECT * FROM ventas WHERE id = ?", (venta_id,)
+            ).fetchone()
+        assert row is not None
+        return self._sale(row), True
 
-    def list_download_audit(self, purchase_id: str) -> list[dict[str, Any]]:
+    def list_sales(
+        self, producer_id: str, *, offset: int, limit: int
+    ) -> dict[str, Any]:
+        with self.database.connection() as connection:
+            total = int(
+                connection.execute(
+                    "SELECT COUNT(*) AS total FROM ventas WHERE productor_id = ?",
+                    (producer_id,),
+                ).fetchone()["total"]
+            )
+            total_neto = int(
+                connection.execute(
+                    "SELECT COALESCE(SUM(neto), 0) AS total_neto FROM ventas WHERE productor_id = ?",
+                    (producer_id,),
+                ).fetchone()["total_neto"]
+            )
+            rows = connection.execute(
+                """
+                SELECT * FROM ventas
+                WHERE productor_id = ?
+                ORDER BY fecha DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (producer_id, limit, offset),
+            ).fetchall()
+        return {
+            "total": total,
+            "totalNeto": total_neto,
+            "items": [self._sale(row) for row in rows],
+        }
+
+    def list_payouts(
+        self, producer_id: str, *, offset: int, limit: int
+    ) -> dict[str, Any]:
+        with self.database.connection() as connection:
+            total = int(
+                connection.execute(
+                    "SELECT COUNT(*) AS total FROM liquidaciones WHERE productor_id = ?",
+                    (producer_id,),
+                ).fetchone()["total"]
+            )
+            rows = connection.execute(
+                """
+                SELECT * FROM liquidaciones
+                WHERE productor_id = ?
+                ORDER BY fecha_generacion DESC, id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (producer_id, limit, offset),
+            ).fetchall()
+        return {"total": total, "items": [self._payout(row) for row in rows]}
+
+    def eligible_sales_for_payout(
+        self, *, producer_id: str, cutoff_iso: str
+    ) -> list[dict[str, Any]]:
         with self.database.connection() as connection:
             rows = connection.execute(
                 """
-                SELECT compra_id, licencia_id, producto_id, actor_id, ip, fecha
-                FROM auditoria_descargas WHERE compra_id = ? ORDER BY id
+                SELECT v.*
+                FROM ventas v
+                LEFT JOIN liquidacion_ventas lv ON lv.venta_id = v.id
+                WHERE v.productor_id = ? AND v.fecha <= ? AND lv.venta_id IS NULL
+                ORDER BY v.fecha ASC, v.id ASC
                 """,
-                (purchase_id,),
+                (producer_id, cutoff_iso),
             ).fetchall()
-        return [
-            {
-                "compraId": row["compra_id"],
-                "licenciaId": row["licencia_id"],
-                "productoId": row["producto_id"],
-                "actorId": row["actor_id"],
-                "ip": row["ip"],
-                "fecha": row["fecha"],
-            }
-            for row in rows
-        ]
+        return [self._sale(row) for row in rows]
+
+    def list_producers_with_pending_sales(self) -> list[str]:
+        with self.database.connection() as connection:
+            rows = connection.execute(
+                """
+                SELECT DISTINCT v.productor_id
+                FROM ventas v
+                LEFT JOIN liquidacion_ventas lv ON lv.venta_id = v.id
+                WHERE lv.venta_id IS NULL
+                ORDER BY v.productor_id
+                """
+            ).fetchall()
+        return [str(row["productor_id"]) for row in rows]
+
+    def create_payout(
+        self,
+        *,
+        producer_id: str,
+        periodo: str,
+        total: int,
+        moneda: str,
+        fecha_generacion: str,
+        sale_ids: list[str],
+    ) -> dict[str, Any]:
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            numero = connection.execute(
+                "SELECT COALESCE(MAX(CAST(substr(id, 5) AS INTEGER)), 0) + 1 AS siguiente "
+                "FROM liquidaciones WHERE id GLOB 'pay_[0-9]*'"
+            ).fetchone()
+            payout_id = f"pay_{int(numero['siguiente']):03d}"
+            connection.execute(
+                """
+                INSERT INTO liquidaciones
+                    (id, productor_id, periodo, total, moneda, estado, fecha_generacion)
+                VALUES (?, ?, ?, ?, ?, 'pendiente', ?)
+                """,
+                (payout_id, producer_id, periodo, int(total), moneda, fecha_generacion),
+            )
+            for sale_id in sale_ids:
+                connection.execute(
+                    "INSERT INTO liquidacion_ventas (liquidacion_id, venta_id) VALUES (?, ?)",
+                    (payout_id, sale_id),
+                )
+            row = connection.execute(
+                "SELECT * FROM liquidaciones WHERE id = ?", (payout_id,)
+            ).fetchone()
+        assert row is not None
+        return self._payout(row)

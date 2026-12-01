@@ -1,249 +1,169 @@
-"""Endpoints de Comercio: licencias, descargas e historial (HU-15)."""
+"""Endpoints de Comercio: HU-15 licencias/descargas/historial y HU-16 ventas/liquidaciones."""
 
 from __future__ import annotations
 
-import csv
-import io
-from pathlib import Path
-from typing import Literal
-from urllib.parse import quote
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import RedirectResponse
 
-from fastapi import APIRouter, Depends, Query, Request, Response
-from fastapi.responses import FileResponse, StreamingResponse
-
-from app.api.deps import get_actor, get_commerce_service
-from app.api.schemas import (
-    DownloadResponse,
-    LicenseResponse,
-    ProducerPayoutsPage,
-    ProducerSalesPage,
-    PurchaseHistoryPage,
+from app.api.commerce_deps import (
+    get_commerce_actor,
+    get_commerce_client_ip,
+    get_commerce_service,
+    get_producer_actor,
+)
+from app.api.commerce_schemas import (
+    DownloadData,
+    HistoryData,
+    LicenseData,
+    PayoutsData,
+    SalesData,
 )
 from app.core.responses import ApiResponse, ok
 from app.domain.actor import Actor
-from app.domain.exceptions import CommerceForbiddenError
 from app.services.commerce import CommerceService
 
-router = APIRouter(prefix="/api/v1/commerce", tags=["Comercio · Licencias y compras"])
+router = APIRouter(
+    prefix="/api/v1/commerce",
+    tags=["Comercio · Licencias, descargas e historial"],
+)
 
-
-def _require_producer(actor: Actor) -> None:
-    if not actor.is_producer:
-        raise CommerceForbiddenError("Esta operación requiere el rol productor.")
-
-
-def _csv_cell(value: object) -> object:
-    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
-        return "'" + value
-    return value
+_ERROR_RESPONSES = {
+    400: {"description": "Paginación inválida."},
+    401: {"description": "Se requiere actor autenticado."},
+    403: {"description": "Sin licencia activa, límite agotado o recurso ajeno."},
+    404: {"description": "La licencia o la compra no existe."},
+    409: {"description": "La operación requiere una orden pagada."},
+    410: {"description": "La URL firmada expiró."},
+}
 
 
 @router.get(
     "/licenses/{license_id}",
-    response_model=ApiResponse[LicenseResponse],
+    response_model=ApiResponse[LicenseData],
     summary="Consultar licencia (FUN-45 / PRC-45)",
+    description=(
+        "Devuelve estado y condiciones de una licencia propia. Las condiciones "
+        "son uso personal, sin edición ni reventa."
+    ),
+    responses=_ERROR_RESPONSES,
 )
 def get_license(
     license_id: str,
+    actor: Actor = Depends(get_commerce_actor),
     service: CommerceService = Depends(get_commerce_service),
-    actor: Actor = Depends(get_actor),
-) -> ApiResponse[LicenseResponse]:
-    license_data = service.get_license(license_id, actor=actor)
-    return ok(
-        "Licencia consultada correctamente.",
-        LicenseResponse(**license_data),
-    )
+) -> ApiResponse[LicenseData]:
+    licencia = service.get_license(license_id, actor)
+    return ok("Licencia consultada correctamente.", LicenseData(**licencia))
 
 
 @router.get(
     "/purchases/{purchase_id}/download",
-    response_model=ApiResponse[DownloadResponse],
-    summary="Solicitar URL de descarga (FUN-46 / PRC-46)",
+    response_model=ApiResponse[DownloadData],
+    summary="Descargar producto (FUN-46 / PRC-46)",
+    description=(
+        "Exige licencia activa y respeta COM-09. Genera una URL firmada que "
+        "vence en COM-08 minutos y audita usuario, producto e IP. Un producto "
+        "archivado conserva el acceso de las licencias vigentes."
+    ),
+    responses=_ERROR_RESPONSES,
 )
-def request_download(
+def download_product(
     purchase_id: str,
     request: Request,
+    actor: Actor = Depends(get_commerce_actor),
+    ip: str = Depends(get_commerce_client_ip),
     service: CommerceService = Depends(get_commerce_service),
-    actor: Actor = Depends(get_actor),
-) -> ApiResponse[DownloadResponse]:
-    download = service.prepare_download(
-        purchase_id, actor=actor, base_url=str(request.base_url)
+) -> ApiResponse[DownloadData]:
+    resultado = service.download(
+        purchase_id,
+        actor,
+        ip=ip,
+        base_url=str(request.base_url),
     )
-    return ok("URL de descarga generada correctamente.", DownloadResponse(**download))
-
-
-@router.get(
-    "/downloads/{token}",
-    response_class=FileResponse,
-    summary="Descargar archivo mediante URL firmada",
-    responses={
-        403: {"description": "Firma inválida o límite alcanzado."},
-        410: {"description": "URL expirada."},
-    },
-)
-def download_file(
-    token: str,
-    request: Request,
-    service: CommerceService = Depends(get_commerce_service),
-) -> Response:
-    asset, filename = service.consume_download(
-        token, remote_ip=request.client.host if request.client else None
-    )
-    if not isinstance(asset, Path):
-
-        def stream():
-            try:
-                yield from asset.iter_chunks(chunk_size=64 * 1024)
-            finally:
-                asset.close()
-
-        return StreamingResponse(
-            stream(),
-            media_type="application/octet-stream",
-            headers={
-                "Content-Disposition": (
-                    "attachment; filename*=UTF-8''" + quote(filename)
-                )
-            },
-        )
-    return FileResponse(
-        path=asset,
-        filename=filename,
-        media_type="application/octet-stream",
+    return ok(
+        "Descarga autorizada correctamente.",
+        DownloadData.from_result(resultado),
     )
 
 
 @router.get(
     "/purchases",
-    response_model=ApiResponse[PurchaseHistoryPage],
+    response_model=ApiResponse[HistoryData],
     summary="Consultar historial de compras (FUN-47 / PRC-47)",
+    description=(
+        "Historial del comprador autenticado con compras, licencias y estados; "
+        "paginado y ordenado por fecha (más reciente primero)."
+    ),
+    responses=_ERROR_RESPONSES,
 )
-def list_purchases(
-    pagina: int = Query(default=1, ge=1),
-    tamanio_pagina: int = Query(default=20, alias="tamanioPagina", ge=1, le=100),
-    orden: Literal["fecha_asc", "fecha_desc"] = Query(default="fecha_desc"),
+def purchase_history(
+    pagina: str | None = Query(default=None, description="Página, desde 1."),
+    tamanio_pagina: str | None = Query(
+        default=None, alias="tamanioPagina", description="Elementos por página."
+    ),
+    actor: Actor = Depends(get_commerce_actor),
     service: CommerceService = Depends(get_commerce_service),
-    actor: Actor = Depends(get_actor),
-) -> ApiResponse[PurchaseHistoryPage]:
-    page = service.list_purchases(
-        actor=actor,
-        pagina=pagina,
-        tamanio_pagina=tamanio_pagina,
-        orden=orden,
+) -> ApiResponse[HistoryData]:
+    datos = service.history(
+        actor, pagina=pagina, tamanio_pagina=tamanio_pagina
     )
     return ok(
         "Historial de compras consultado correctamente.",
-        PurchaseHistoryPage(**page),
+        HistoryData(**datos),
     )
 
 
 @router.get(
-    "/producer/sales",
-    response_model=ApiResponse[ProducerSalesPage],
-    summary="Consultar ventas del productor (FUN-50 / PRC-50)",
+    "/downloads/{token}",
+    summary="Acceder a una URL firmada de descarga",
+    description=(
+        "Valida la firma HMAC y el vencimiento COM-08 antes de redirigir al "
+        "objeto de S3. Una URL expirada responde 410 y una firma inválida 403."
+    ),
+    responses=_ERROR_RESPONSES,
 )
-def list_producer_sales(
-    pagina: int = Query(default=1, ge=1),
-    tamanio_pagina: int = Query(default=20, alias="tamanioPagina", ge=1, le=100),
-    orden: Literal["fecha_asc", "fecha_desc"] = Query(default="fecha_desc"),
+def resolve_signed_download(
+    token: str,
     service: CommerceService = Depends(get_commerce_service),
-    actor: Actor = Depends(get_actor),
-) -> ApiResponse[ProducerSalesPage]:
-    _require_producer(actor)
-    sales = service.list_sales(
-        actor=actor,
-        pagina=pagina,
-        tamanio_pagina=tamanio_pagina,
-        orden=orden,
+) -> RedirectResponse:
+    payload = service.resolve_download(token)
+    return RedirectResponse(
+        service.storage_url(payload.object_key), status_code=307
     )
-    return ok("Ventas consultadas correctamente.", ProducerSalesPage(**sales))
+
+@router.get(
+    "/producer/sales",
+    response_model=ApiResponse[SalesData],
+    summary="Consultar ventas del productor (FUN-50 / PRC-50)",
+    description="Lista ventas, comisiones y neto acumulado del productor autenticado.",
+    responses=_ERROR_RESPONSES,
+)
+def producer_sales(
+    pagina: str | None = Query(default=None, description="Página, desde 1."),
+    tamanio_pagina: str | None = Query(
+        default=None, alias="tamanioPagina", description="Elementos por página."
+    ),
+    actor: Actor = Depends(get_producer_actor),
+    service: CommerceService = Depends(get_commerce_service),
+) -> ApiResponse[SalesData]:
+    datos = service.list_sales(actor, pagina=pagina, tamanio_pagina=tamanio_pagina)
+    return ok("Ventas consultadas correctamente.", SalesData(**datos))
 
 
 @router.get(
     "/producer/payouts",
-    response_model=ApiResponse[ProducerPayoutsPage],
+    response_model=ApiResponse[PayoutsData],
     summary="Consultar liquidaciones del productor (FUN-51 / PRC-51)",
+    description="Lista liquidaciones y estados del productor autenticado.",
+    responses=_ERROR_RESPONSES,
 )
-def list_producer_payouts(
-    pagina: int = Query(default=1, ge=1),
-    tamanio_pagina: int = Query(default=20, alias="tamanioPagina", ge=1, le=100),
-    orden: Literal["fecha_asc", "fecha_desc"] = Query(default="fecha_desc"),
+def producer_payouts(
+    pagina: str | None = Query(default=None, description="Página, desde 1."),
+    tamanio_pagina: str | None = Query(
+        default=None, alias="tamanioPagina", description="Elementos por página."
+    ),
+    actor: Actor = Depends(get_producer_actor),
     service: CommerceService = Depends(get_commerce_service),
-    actor: Actor = Depends(get_actor),
-) -> ApiResponse[ProducerPayoutsPage]:
-    _require_producer(actor)
-    payouts = service.list_payouts(
-        actor=actor,
-        pagina=pagina,
-        tamanio_pagina=tamanio_pagina,
-        orden=orden,
-    )
-    return ok("Liquidaciones consultadas correctamente.", ProducerPayoutsPage(**payouts))
-
-
-@router.get(
-    "/producer/sales/export.csv",
-    response_class=Response,
-    summary="Exportar ventas del productor a CSV",
-)
-def export_producer_sales(
-    service: CommerceService = Depends(get_commerce_service),
-    actor: Actor = Depends(get_actor),
-) -> Response:
-    _require_producer(actor)
-    output = io.StringIO(newline="")
-    writer = csv.writer(output)
-    writer.writerow(
-        ["ventaId", "ordenId", "productoId", "producto", "monto", "comision", "neto", "moneda", "fecha"]
-    )
-    for sale in service.sales_export(actor=actor):
-        writer.writerow(
-            _csv_cell(sale[key])
-            for key in (
-                "ventaId",
-                "ordenId",
-                "productoId",
-                "producto",
-                "monto",
-                "comision",
-                "neto",
-                "moneda",
-                "fecha",
-            )
-        )
-    return Response(
-        content=output.getvalue(),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="ventas.csv"'},
-    )
-
-
-@router.get(
-    "/producer/payouts/export.csv",
-    response_class=Response,
-    summary="Exportar liquidaciones del productor a CSV",
-)
-def export_producer_payouts(
-    service: CommerceService = Depends(get_commerce_service),
-    actor: Actor = Depends(get_actor),
-) -> Response:
-    _require_producer(actor)
-    output = io.StringIO(newline="")
-    writer = csv.writer(output)
-    writer.writerow(["payoutId", "periodoDesde", "periodoHasta", "total", "moneda", "estado"])
-    for payout in service.payouts_export(actor=actor):
-        writer.writerow(
-            [
-                _csv_cell(payout["payoutId"]),
-                _csv_cell(payout["periodo"]["desde"]),
-                _csv_cell(payout["periodo"]["hasta"]),
-                payout["total"],
-                _csv_cell(payout["moneda"]),
-                _csv_cell(payout["estado"]),
-            ]
-        )
-    return Response(
-        content=output.getvalue(),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="liquidaciones.csv"'},
-    )
+) -> ApiResponse[PayoutsData]:
+    datos = service.list_payouts(actor, pagina=pagina, tamanio_pagina=tamanio_pagina)
+    return ok("Liquidaciones consultadas correctamente.", PayoutsData(**datos))

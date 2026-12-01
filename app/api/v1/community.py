@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 
 from app.api.community_schemas import (
     FeedData,
@@ -28,7 +28,10 @@ router = APIRouter(
     status_code=201,
     response_model=ApiResponse[FollowData],
     summary="Seguir usuario (FUN-58 / PRC-58)",
-    description="Rechaza el auto-seguimiento y aplica el límite COMU-05.",
+    description=(
+        "Crea la relación de seguimiento. Rechaza el auto-seguimiento en dominio "
+        "y aplica el límite COMU-05."
+    ),
 )
 def follow_user(
     usuario_id: str,
@@ -42,7 +45,7 @@ def follow_user(
     "/users/{usuario_id}/follow",
     response_model=ApiResponse[UnfollowData],
     summary="Dejar de seguir usuario (FUN-59 / PRC-59)",
-    description="Elimina la relación y actualiza los contadores de ambos usuarios.",
+    description="Elimina la relación y recalcula los contadores de ambos usuarios.",
 )
 def unfollow_user(
     usuario_id: str,
@@ -59,16 +62,20 @@ def unfollow_user(
     "/feed/following",
     response_model=ApiResponse[FeedData],
     summary="Consultar feed de seguidos (FUN-60 / PRC-60)",
+    description=(
+        "Devuelve productos publicados de los productores seguidos, paginados "
+        "según COMU-07 y construidos con fan-out híbrido en caché."
+    ),
 )
 def following_feed(
-    pagina: int = Query(default=1, ge=1),
-    tamanio_pagina: int | None = Query(default=None, ge=1, alias="tamanioPagina"),
+    pagina: int = 1,
+    tamanioPagina: int = 20,
     actor: Actor = Depends(get_actor),
     service: CommunityService = Depends(get_community_service),
 ) -> ApiResponse[FeedData]:
     return ok(
         "Feed consultado correctamente.",
-        service.following_feed(actor.id, pagina, tamanio_pagina),
+        service.following_feed(actor.id, pagina, tamanioPagina),
     )
 
 
@@ -76,6 +83,10 @@ def following_feed(
     "/me/interests",
     response_model=ApiResponse[InterestsData],
     summary="Configurar intereses (FUN-61 / PRC-61)",
+    description=(
+        "Sustituye las categorías de interés. Deben existir y estar activas; "
+        "el máximo viene dado por COMU-08."
+    ),
 )
 def set_interests(
     payload: InterestsRequest,
@@ -92,6 +103,10 @@ def set_interests(
     "/feed/recommended",
     response_model=ApiResponse[RecommendationsData],
     summary="Consultar recomendaciones (FUN-62 / PRC-62)",
+    description=(
+        "Recomienda publicados usando intereses y señales de compra; excluye "
+        "productos comprados y propios. COMU-09 limita y COMU-10 ordena."
+    ),
 )
 def recommended_feed(
     actor: Actor = Depends(get_actor),

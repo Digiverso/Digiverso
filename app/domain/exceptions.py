@@ -138,63 +138,119 @@ class InvalidCatalogQueryError(CatalogError):
     code = "CATALOG_QUERY_INVALID"
 
 
+# ------------------------------------------------------------------ HU-12
+class InvalidReportError(CatalogError):
+    """Motivo CAT-14, evidencia o decisión de reporte inválidos."""
+
+    status_code = 400
+    code = "REPORT_INVALID"
+
+
+class DuplicateReportError(CatalogError):
+    """Ya existe un reporte abierto del mismo usuario sobre el mismo contenido."""
+
+    status_code = 409
+    code = "REPORT_DUPLICATE"
+
+
+class ReportNotFoundError(CatalogError):
+    status_code = 404
+    code = "REPORT_NOT_FOUND"
+
+
+class ReportInvalidStateError(CatalogError):
+    status_code = 409
+    code = "REPORT_INVALID_STATE"
+
+
+class ReportForbiddenError(ForbiddenError):
+    """Solo un administrador puede gestionar reportes y sanciones."""
+
+    code = "REPORT_FORBIDDEN"
+
+
+class InvalidSanctionError(CatalogError):
+    """Tipo CAT-15 o duración CAT-16 inválidos."""
+
+    status_code = 400
+    code = "SANCTION_INVALID"
+# ------------------------------------------------------------------ HU-11
+class InvalidPublicationReviewError(CatalogError):
+    """Checklist incompleto, motivo CAT-14 inválido u observación ausente."""
+
+    status_code = 400
+    code = "REVIEW_DECISION_INVALID"
+
+
+class ReviewForbiddenError(ForbiddenError):
+    """El actor no es administrador o revisa un producto de su autoría."""
+
+    code = "REVIEW_FORBIDDEN"
+
+
 # ------------------------------------------------------------------ HU-15
-class CommerceNotFoundError(CatalogError):
+class ConsumerRequiredError(CatalogError):
+    """La operación de Comercio requiere un comprador autenticado."""
+
+    status_code = 401
+    code = "CONSUMER_REQUIRED"
+
+
+# ------------------------------------------------------------------ HU-16
+class SalesForbiddenError(ForbiddenError):
+    """El actor no tiene permisos para consultar ventas o liquidaciones."""
+
+    code = "SALES_FORBIDDEN"
+
+
+
+class LicenseNotFoundError(CatalogError):
     status_code = 404
-    code = "COMMERCE_NOT_FOUND"
+    code = "LICENSE_NOT_FOUND"
 
 
-class CommerceForbiddenError(CatalogError):
-    status_code = 403
-    code = "COMMERCE_FORBIDDEN"
+class PurchaseNotFoundError(CatalogError):
+    status_code = 404
+    code = "PURCHASE_NOT_FOUND"
 
 
-class DownloadExpiredError(CatalogError):
+class LicenseForbiddenError(ForbiddenError):
+    """La licencia o compra pertenece a otro consumidor."""
+
+    code = "LICENSE_FORBIDDEN"
+
+
+class LicenseRequiredError(ForbiddenError):
+    """La compra no tiene licencia activa para el consumidor."""
+
+    code = "LICENSE_REQUIRED"
+
+
+class DownloadLimitError(ForbiddenError):
+    code = "DOWNLOAD_LIMIT_REACHED"
+
+
+class InvalidPurchaseStateError(CatalogError):
+    """Solo una orden pagada puede generar licencia."""
+
+    status_code = 409
+    code = "ORDER_NOT_PAID"
+
+
+class DuplicateLicenseError(CatalogError):
+    status_code = 409
+    code = "LICENSE_ALREADY_ACTIVE"
+
+
+class InvalidSignedUrlError(ForbiddenError):
+    code = "SIGNATURE_INVALID"
+
+
+class ExpiredSignedUrlError(ForbiddenError):
     status_code = 410
-    code = "DOWNLOAD_EXPIRED"
+    code = "URL_EXPIRED"
 
 
-class CommerceConflictError(CatalogError):
-    status_code = 409
-    code = "COMMERCE_CONFLICT"
-
-
-class InvalidCommerceParameterError(CatalogError):
+class InvalidPaginationError(CatalogError):
     status_code = 400
-    code = "COMMERCE_PARAMETER_INVALID"
-
-
-class CommerceParametersForbiddenError(CatalogError):
-    status_code = 403
-    code = "COMMERCE_PARAMETERS_FORBIDDEN"
-
-
-class CommerceParameterVersionNotFoundError(CatalogError):
-    status_code = 404
-    code = "COMMERCE_PARAMETER_VERSION_NOT_FOUND"
-
-
-# ------------------------------------------------------------------ HU-18
-class InvalidRatingError(CatalogError):
-    status_code = 400
-    code = "REVIEW_RATING_INVALID"
-
-
-class InvalidReviewTextError(CatalogError):
-    status_code = 400
-    code = "REVIEW_TEXT_INVALID"
-
-
-class PurchaseRequiredError(CatalogError):
-    status_code = 403
-    code = "REVIEW_PURCHASE_REQUIRED"
-
-
-class DuplicateReviewError(CatalogError):
-    status_code = 409
-    code = "REVIEW_DUPLICATE"
-
-
-class ReviewNotFoundError(CatalogError):
-    status_code = 404
-    code = "REVIEW_NOT_FOUND"
+    code = "PAGINATION_INVALID"

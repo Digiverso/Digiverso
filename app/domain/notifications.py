@@ -31,15 +31,18 @@ class NotificationType(StrEnum):
     PERFIL_ACTUALIZADO = "perfil_actualizado"
     PRODUCTO_PUBLICADO = "producto_publicado"
     PRODUCTO_RECHAZADO = "producto_rechazado"
-    REPORTE_GESTIONADO = "reporte_gestionado"
-    SANCION_APLICADA = "sancion_aplicada"
     NUEVO_SEGUIDOR = "nuevo_seguidor"
     NUEVA_RESENA = "nueva_resena"
-    NUEVA_VENTA = "nueva_venta"
     PASSWORD_RESET = "password_reset"
     CUENTA_BLOQUEADA = "cuenta_bloqueada"
     ROL_ASIGNADO = "rol_asignado"
     LOGIN_SOSPECHOSO = "login_sospechoso"
+    # HU-12: reportes y sanciones se comunican con lenguaje claro y motivo.
+    REPORTE_RECIBIDO = "reporte_recibido"
+    REPORTE_RESUELTO = "reporte_resuelto"
+    SANCION_APLICADA = "sancion_aplicada"
+    # HU-16: las ventas registradas también se notifican al vendedor.
+    VENTA_REGISTRADA = "venta_registrada"
 
 
 CANALES_PERMITIDOS: tuple[NotificationChannel, ...] = tuple(NotificationChannel)
@@ -52,7 +55,6 @@ TIPOS_CRITICOS: frozenset[NotificationType] = frozenset(
         NotificationType.CUENTA_BLOQUEADA,
         NotificationType.ROL_ASIGNADO,
         NotificationType.LOGIN_SOSPECHOSO,
-        NotificationType.SANCION_APLICADA,
     }
 )
 CANALES_CRITICOS: tuple[NotificationChannel, ...] = (
@@ -69,17 +71,18 @@ TIPOS_DEFAULT: tuple[NotificationType, ...] = TIPOS_PERMITIDOS
 MENSAJES_BASE: dict[NotificationType, str] = {
     NotificationType.CUENTA_VERIFICADA: "Tu cuenta fue verificada.",
     NotificationType.PERFIL_ACTUALIZADO: "Tu perfil fue actualizado.",
-    NotificationType.PRODUCTO_PUBLICADO: "Tu producto fue publicado. {detalle}",
-    NotificationType.PRODUCTO_RECHAZADO: "Tu producto fue rechazado. {detalle}",
-    NotificationType.REPORTE_GESTIONADO: "Tu reporte fue gestionado. {detalle}",
-    NotificationType.SANCION_APLICADA: "Se aplicó una sanción. {detalle}",
+    NotificationType.PRODUCTO_PUBLICADO: "Tu producto fue publicado.",
+    NotificationType.PRODUCTO_RECHAZADO: "Tu producto fue rechazado.",
     NotificationType.NUEVO_SEGUIDOR: "Tienes un nuevo seguidor.",
     NotificationType.NUEVA_RESENA: "Recibiste una nueva reseña.",
-    NotificationType.NUEVA_VENTA: "Nueva venta: {detalle}",
     NotificationType.PASSWORD_RESET: "Tu contraseña fue restablecida.",
     NotificationType.CUENTA_BLOQUEADA: "Tu cuenta fue bloqueada temporalmente.",
     NotificationType.ROL_ASIGNADO: "Se actualizó el rol de tu cuenta.",
     NotificationType.LOGIN_SOSPECHOSO: "Detectamos un acceso inusual a tu cuenta.",
+    NotificationType.REPORTE_RECIBIDO: "Recibimos tu reporte y lo enviamos a revisión.",
+    NotificationType.REPORTE_RESUELTO: "Tu reporte fue resuelto.",
+    NotificationType.SANCION_APLICADA: "Se aplicó una sanción a tu cuenta o contenido.",
+    NotificationType.VENTA_REGISTRADA: "Registraste una nueva venta.",
 }
 
 
@@ -152,9 +155,22 @@ class NotificationTemplate:
         seguro = {
             clave: str(valor)
             for clave, valor in (contexto or {}).items()
-            if clave in {"nombre", "detalle"}
+            if clave in {"nombre", "detalle", "producto", "monto_neto", "fecha"}
         }
         mensaje = base.format(**seguro) if seguro else base
+        # HU-11/HU-12: las decisiones incluyen la decisión, el motivo CAT-14
+        # y la observación en el texto de la notificación.
+        detalle = seguro.get("detalle", "").strip()
+        if detalle:
+            mensaje = f"{mensaje} {detalle}"
+        if self.tipo is NotificationType.VENTA_REGISTRADA:
+            producto = seguro.get("producto", "Producto")
+            monto_neto = seguro.get("monto_neto", "0")
+            fecha = seguro.get("fecha", "")
+            mensaje = (
+                f"Registraste una venta de {producto}. "
+                f"Monto neto: {monto_neto} COP. Fecha: {fecha}."
+            )
         if self.canal is NotificationChannel.EMAIL:
             nombre = seguro.get("nombre", "")
             prefijo = f"Hola {nombre}: " if nombre else ""

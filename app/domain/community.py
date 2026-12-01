@@ -1,4 +1,9 @@
-"""Reglas de seguimiento, feed, intereses y recomendaciones (HU-19)."""
+"""Reglas puras de seguimiento, feed, intereses y recomendaciones (HU-19).
+
+Los valores numéricos de COMU-05/07/08/09/10 no venían explícitos en la
+especificación: se fijan como valores por defecto y se pueden sobreescribir por
+variable de entorno al construir :class:`CommunitySettings`.
+"""
 
 from __future__ import annotations
 
@@ -10,17 +15,24 @@ from typing import Iterable, Mapping, Sequence
 from app.domain.exceptions import CatalogError
 from app.domain.product import Product
 
+COMU_05_MAX_FOLLOWING = 200
+COMU_07_DEFAULT_PAGE_SIZE = 20
+COMU_07_MAX_PAGE_SIZE = 100
+COMU_08_MAX_INTERESTS = 10
+COMU_09_MAX_RECOMMENDATIONS = 20
+COMU_10_ORDER = "puntuacion_desc,fecha_desc,id_asc"
+
 
 @dataclass(frozen=True)
 class CommunitySettings:
-    """Valores COMU-05/07/08/09/10, configurables por entorno."""
+    """Parámetros configurables de la comunidad (HU-19)."""
 
-    max_following: int = 200
-    default_page_size: int = 20
-    max_page_size: int = 100
-    max_interests: int = 10
-    max_recommendations: int = 20
-    recent_days: int = 30
+    max_following: int = COMU_05_MAX_FOLLOWING  # COMU-05
+    default_page_size: int = COMU_07_DEFAULT_PAGE_SIZE  # COMU-07
+    max_page_size: int = COMU_07_MAX_PAGE_SIZE  # COMU-07
+    max_interests: int = COMU_08_MAX_INTERESTS  # COMU-08
+    max_recommendations: int = COMU_09_MAX_RECOMMENDATIONS  # COMU-09
+    recent_days: int = 30  # señal de novedad usada por COMU-10
 
     @classmethod
     def from_env(cls) -> CommunitySettings:
@@ -28,16 +40,23 @@ class CommunitySettings:
             return int(os.getenv(name, str(default)))
 
         return cls(
-            max_following=number("COMU_05_MAX_FOLLOWING", 200),
-            default_page_size=number("COMU_07_DEFAULT_PAGE_SIZE", 20),
-            max_page_size=number("COMU_07_MAX_PAGE_SIZE", 100),
-            max_interests=number("COMU_08_MAX_INTERESTS", 10),
-            max_recommendations=number("COMU_09_MAX_RECOMMENDATIONS", 20),
+            max_following=number("COMU_05_MAX_FOLLOWING", COMU_05_MAX_FOLLOWING),
+            default_page_size=number(
+                "COMU_07_DEFAULT_PAGE_SIZE", COMU_07_DEFAULT_PAGE_SIZE
+            ),
+            max_page_size=number("COMU_07_MAX_PAGE_SIZE", COMU_07_MAX_PAGE_SIZE),
+            max_interests=number("COMU_08_MAX_INTERESTS", COMU_08_MAX_INTERESTS),
+            max_recommendations=number(
+                "COMU_09_MAX_RECOMMENDATIONS", COMU_09_MAX_RECOMMENDATIONS
+            ),
             recent_days=number("COMU_10_RECENT_DAYS", 30),
         )
 
 
+# ------------------------------------------------------------------- errores
 class CommunityError(CatalogError):
+    """Base de los errores de negocio de la comunidad."""
+
     code = "COMMUNITY_ERROR"
 
 
@@ -61,6 +80,11 @@ class UserNotFoundError(CommunityError):
     code = "USER_NOT_FOUND"
 
 
+class FollowNotFoundError(CommunityError):
+    status_code = 404
+    code = "FOLLOW_NOT_FOUND"
+
+
 class InvalidInterestError(CommunityError):
     status_code = 400
     code = "INTEREST_INVALID"
@@ -76,6 +100,7 @@ class InvalidCommunityQueryError(CommunityError):
     code = "COMMUNITY_QUERY_INVALID"
 
 
+# ------------------------------------------------------------------ reglas
 def validate_follow(
     seguidor_id: str,
     seguido_id: str,
@@ -84,6 +109,8 @@ def validate_follow(
     *,
     ya_sigue: bool = False,
 ) -> None:
+    """Rechaza auto-seguimiento, duplicados y exceso según COMU-05."""
+
     if seguidor_id == seguido_id:
         raise SelfFollowError(
             "Un usuario no puede seguirse a sí mismo.",
@@ -108,6 +135,8 @@ def validate_follow(
 def validate_pagination(
     pagina: int, tamanio_pagina: int, settings: CommunitySettings
 ) -> tuple[int, int]:
+    """Valida la paginación COMU-07 y devuelve ``(pagina, tamanioPagina)``."""
+
     if pagina < 1 or tamanio_pagina < 1 or tamanio_pagina > settings.max_page_size:
         raise InvalidCommunityQueryError(
             "Los parámetros de paginación están fuera de rango (COMU-07).",
@@ -126,12 +155,10 @@ def normalize_interests(
     disponibles: Iterable[str],
     settings: CommunitySettings,
 ) -> tuple[str, ...]:
+    """Dedup y valida intereses: existen, están activos y respetan COMU-08."""
+
     limpias = tuple(
-        dict.fromkeys(
-            str(categoria).strip()
-            for categoria in categorias
-            if str(categoria).strip()
-        )
+        dict.fromkeys(str(categoria).strip() for categoria in categorias if str(categoria).strip())
     )
     if len(limpias) > settings.max_interests:
         raise InterestLimitError(
@@ -154,6 +181,8 @@ def normalize_interests(
 
 @dataclass(frozen=True)
 class RecommendationScore:
+    """Producto candidato con la puntuación y el motivo COMU-10."""
+
     producto: Product
     puntuacion: float
     motivo: str
@@ -168,40 +197,46 @@ def score_recommendation(
     settings: CommunitySettings | None = None,
     nombres_categorias: Mapping[str, str] | None = None,
 ) -> RecommendationScore:
+    """Combina intereses, señales de compra y novedad sin efectos secundarios."""
+
     settings = settings or CommunitySettings()
     ahora = ahora or datetime.now(timezone.utc)
     nombres = nombres_categorias or {}
+
     coincidentes = [
         categoria
-        for categoria in dict.fromkeys(
-            [*producto.categorias, producto.categoria_id]
-        )
+        for categoria in dict.fromkeys([*producto.categorias, producto.categoria_id])
         if categoria and categoria in intereses
     ]
 
     puntuacion = 0.0
     if coincidentes:
         puntuacion += min(len(coincidentes), 3) * 3.0
-        etiquetas = [nombres.get(categoria, categoria) for categoria in coincidentes[:2]]
+        etiquetas = [
+            nombres.get(categoria, categoria) for categoria in coincidentes[:2]
+        ]
         motivo = f"Coincide con tus intereses: {', '.join(etiquetas)}."
     elif total_compras > 0:
         motivo = "Popular entre compradores de la comunidad."
     else:
         motivo = "Novedad recomendada para ti."
 
+    # Señal de compra: licencias vigentes del producto, acotada para que un
+    # producto muy vendido no desplace por completo a los intereses.
     puntuacion += min(total_compras, 5) / 5
     if (ahora - producto.creado_en).days <= settings.recent_days:
         puntuacion += 0.5
+
     return RecommendationScore(
-        producto=producto,
-        puntuacion=round(puntuacion, 2),
-        motivo=motivo,
+        producto=producto, puntuacion=round(puntuacion, 2), motivo=motivo
     )
 
 
 def order_recommendations(
     candidatos: Iterable[RecommendationScore],
 ) -> list[RecommendationScore]:
+    """Orden estable COMU-10: puntuación, fecha y identificador."""
+
     return sorted(
         candidatos,
         key=lambda item: (
