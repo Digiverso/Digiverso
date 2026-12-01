@@ -159,6 +159,11 @@ class Settings:
     media_storage_dir: Path = Path("uploads/media")
     media_url_base: str = "https://cdn.digiverso.com/products"
 
+    commerce_commission_rate: int = 15
+    commerce_order_ttl_minutes: int = 30
+    commerce_webhook_secret: str = "digiverso-webhook-dev"
+    commerce_gateway_url_base: str = "https://pagos.digiverso.test/checkout"
+
     @property
     def media_max_read_bytes(self) -> int:
         """Tope de lectura del cuerpo: basta para detectar CAT-06/CAT-08."""
@@ -272,6 +277,14 @@ def load_settings() -> Settings:
         media_storage_dir=Path(value("MEDIA_STORAGE_DIR", "uploads/media")).expanduser(),
         media_url_base=value(
             "MEDIA_URL_BASE", "https://cdn.digiverso.com/products"
+        ).rstrip("/"),
+        commerce_commission_rate=int(value("COM_01_COMMISSION_RATE", "15")),
+        commerce_order_ttl_minutes=int(value("COM_05_ORDER_TTL_MINUTES", "30")),
+        commerce_webhook_secret=value(
+            "COM_WEBHOOK_SECRET", "digiverso-webhook-dev"
+        ),
+        commerce_gateway_url_base=value(
+            "COM_GATEWAY_URL_BASE", "https://pagos.digiverso.test/checkout"
         ).rstrip("/"),
     )
 

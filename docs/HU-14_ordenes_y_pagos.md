@@ -256,8 +256,44 @@ Ninguna respuesta de error modifica la orden, emite licencia ni publica
 
 ## Definición de hecho
 
-- [ ] Órdenes y pagos documentados.
-- [ ] Cálculo de comisión probado con decimal.
-- [ ] Idempotencia y firma verificadas.
-- [ ] Licencia y evento `order.paid` comprobados.
-- [ ] Cancelación de orden probada.
+- [x] Órdenes y pagos documentados.
+- [x] Cálculo de comisión probado con decimal.
+- [x] Idempotencia y firma verificadas.
+- [x] Licencia y evento `order.paid` comprobados.
+- [x] Cancelación de orden probada.
+
+## Implementación y contrato operativo
+
+### Parámetros
+
+| Código | Configuración | Valor por defecto |
+|---|---|---|
+| COM-01 | `COM_01_COMMISSION_RATE` | `15` % |
+| COM-02 | `neto = precio - comision` | calculado con `Decimal` y `ROUND_HALF_UP` |
+| COM-05 | `COM_05_ORDER_TTL_MINUTES` | `30` minutos |
+| — | `COM_WEBHOOK_SECRET` | `digiverso-webhook-dev` |
+| — | `COM_GATEWAY_URL_BASE` | `https://pagos.digiverso.test/checkout` |
+
+### Autorización
+
+El comprador se resuelve siempre desde `X-Actor-Id` / `X-Actor-Roles` o desde
+`Authorization: Bearer <token>`. Enviar `compradorId` o `userId` en el cuerpo
+responde `400 CONSUMER_REQUIRED`/`COMPRADOR_ID_FORBIDDEN`. Una orden ajena
+responde `404` para no revelar su existencia.
+
+### Webhook
+
+Cuerpo: `{ "ordenId", "referencia", "monto", "estado", "eventoId" }`.
+Cabecera: `X-Signature: sha256=<hex>`.
+
+La firma se calcula como HMAC-SHA256 con `COM_WEBHOOK_SECRET` sobre la cadena
+canónica `ordenId|referencia|monto|estado`. El servicio valida firma, referencia,
+monto, estado `aprobado` y idempotencia de `eventoId` antes de escribir. La
+actualización de la orden, la inserción de la licencia y el registro del evento
+ocurren en una sola transacción; `order.paid` se publica después del commit.
+
+### Verificación
+
+- `pytest -q tests/test_commerce_api.py`: 14 pruebas aprobadas.
+- `pytest -q`: 198 pruebas aprobadas (sin regresiones en HU-01..HU-13).
+- Evidencia visual: `artifacts/evidence/hu14/`.

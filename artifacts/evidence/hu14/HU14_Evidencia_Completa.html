@@ -1,0 +1,81 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>HU-14 Evidencia visual</title><style>
+* { box-sizing:border-box; } body { margin:0; padding:32px; background:#f4f7fb; color:#152238; font-family:Segoe UI,Arial,sans-serif; }
+h1 { margin:0 0 6px; font-size:30px; color:#0b3d67; } .meta { color:#52657a; font-size:13px; margin-bottom:18px; }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+.card { background:#fff; border:1px solid #d9e2ec; border-radius:10px; padding:18px; box-shadow:0 2px 8px rgba(20,40,70,.05); }
+.case-title { font-weight:700; font-size:15px; margin-bottom:8px; } .status { font-size:13px; color:#52657a; margin-bottom:10px; }
+.ok { color:#137333; font-weight:700; } img { width:100%; height:auto; border:1px solid #d9e2ec; border-radius:8px; }
+.note { background:#fff7dd; border-left:4px solid #e0a800; padding:10px 14px; border-radius:6px; font-size:13px; margin-bottom:18px; }
+</style></head><body>
+<h1>HU-14 · Evidencia visual de testing</h1>
+<div class="meta">Swagger UI ejecutado sobre instancia temporal de la API · 2026-11-30 23:16:40</div>
+<div class="note">El comprador se simula con <code>X-Actor-Id/X-Actor-Roles</code>; la firma HMAC y la idempotencia se verifican además en el reporte pytest.</div>
+<div class="grid">
+<div class="card"><div class="case-title">Ejecución de pruebas automatizadas · pytest</div><div class="status">14 casos · todos aprobados</div><img src="00_pytest_report.png"></div>
+<div class="card">
+  <div class="case-title">Caso 1 · Crear orden pendiente</div>
+  <div class="status"><code>POST /api/v1/commerce/orders</code> · Esperado: <b>201</b> · Obtenido: <b class="ok">201</b></div>
+  <img src="01_crear_orden.png">
+</div>
+<div class="card">
+  <div class="case-title">FUN-42 · Checkout con Idempotency-Key</div>
+  <div class="status"><code>POST /api/v1/commerce/orders/{order_id}/checkout</code> · Esperado: <b>200</b> · Obtenido: <b class="ok">200</b></div>
+  <img src="02_checkout.png">
+</div>
+<div class="card">
+  <div class="case-title">Idempotencia · Misma clave, misma referencia</div>
+  <div class="status"><code>POST /api/v1/commerce/orders/{order_id}/checkout</code> · Esperado: <b>200</b> · Obtenido: <b class="ok">200</b></div>
+  <img src="03_checkout_idempotente.png">
+</div>
+<div class="card">
+  <div class="case-title">Caso 3 · Webhook con firma incorrecta</div>
+  <div class="status"><code>POST /api/v1/commerce/payments/webhook</code> · Esperado: <b>400</b> · Obtenido: <b class="ok">400</b></div>
+  <img src="04_webhook_firma_invalida.png">
+</div>
+<div class="card">
+  <div class="case-title">Validación · Monto no coincide</div>
+  <div class="status"><code>POST /api/v1/commerce/payments/webhook</code> · Esperado: <b>400</b> · Obtenido: <b class="ok">400</b></div>
+  <img src="05_webhook_monto_invalido.png">
+</div>
+<div class="card">
+  <div class="case-title">Caso 1 · Webhook aprobado y licencia emitida</div>
+  <div class="status"><code>POST /api/v1/commerce/payments/webhook</code> · Esperado: <b>200</b> · Obtenido: <b class="ok">200</b></div>
+  <img src="06_webhook_valido.png">
+</div>
+<div class="card">
+  <div class="case-title">Idempotencia · Evento repetido sin nuevo cobro</div>
+  <div class="status"><code>POST /api/v1/commerce/payments/webhook</code> · Esperado: <b>200</b> · Obtenido: <b class="ok">200</b></div>
+  <img src="07_confirmacion_repetida.png">
+</div>
+<div class="card">
+  <div class="case-title">Caso 2 · Licencia activa rechaza nueva orden</div>
+  <div class="status"><code>POST /api/v1/commerce/orders</code> · Esperado: <b>409</b> · Obtenido: <b class="ok">409</b></div>
+  <img src="08_compra_duplicada.png">
+</div>
+<div class="card">
+  <div class="case-title">Caso 5 · Producto archivado</div>
+  <div class="status"><code>POST /api/v1/commerce/orders</code> · Esperado: <b>409</b> · Obtenido: <b class="ok">409</b></div>
+  <img src="09_producto_no_disponible.png">
+</div>
+<div class="card">
+  <div class="case-title">Aislamiento · Orden de otro comprador</div>
+  <div class="status"><code>POST /api/v1/commerce/orders/{order_id}/checkout</code> · Esperado: <b>404</b> · Obtenido: <b class="ok">404</b></div>
+  <img src="10_orden_ajena.png">
+</div>
+<div class="card">
+  <div class="case-title">Validación · Falta Idempotency-Key</div>
+  <div class="status"><code>POST /api/v1/commerce/orders/{order_id}/checkout</code> · Esperado: <b>400</b> · Obtenido: <b class="ok">400</b></div>
+  <img src="11_checkout_sin_clave.png">
+</div>
+<div class="card">
+  <div class="case-title">Caso 4 · Cancelar orden pendiente</div>
+  <div class="status"><code>POST /api/v1/commerce/orders/{order_id}/cancel</code> · Esperado: <b>200</b> · Obtenido: <b class="ok">200</b></div>
+  <img src="12_cancelar_pendiente.png">
+</div>
+<div class="card">
+  <div class="case-title">Regla · No se puede cancelar una orden pagada</div>
+  <div class="status"><code>POST /api/v1/commerce/orders/{order_id}/cancel</code> · Esperado: <b>409</b> · Obtenido: <b class="ok">409</b></div>
+  <img src="13_cancelar_pagada.png">
+</div>
+</div></body></html>
